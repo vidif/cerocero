@@ -1,0 +1,471 @@
+/**
+ * CERO · núcleo de la interfaz: estado, formato, persistencia, formularios y diálogos.
+ * Las vistas NO calculan: todo número sale de engine.js.
+ */
+import * as E from '../engine.js';
+import * as S from '../schema.js';
+import * as store from '../store.js';
+
+export { E, S, store };
+
+/* ------------------------------ Estado ------------------------------ */
+
+function leer(k, def) { try { return localStorage.getItem(k) || def; } catch { return def; } }
+export function guardarPref(k, v) { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } }
+
+export const state = {
+  modo: null,
+  data: null,
+  hoy: E.todayLocal(),
+  proj: null,
+  metas: null,
+  cambio: null,
+  onboarding: null,
+  periodo: leer('cero.periodo', 'mes'),
+  tema: leer('cero.tema', 'confianza'),
+  vista: leer('cero.vista', 'sencilla'),
+};
+
+/* ---------------------- Organización en 5 secciones ---------------------- */
+
+/** Cada sección responde una pregunta y agrupa sus pantallas como pestañas. */
+export const SECCIONES = [
+  { id: 'inicio', icono: 'home', nombre: 'Inicio', pregunta: '¿Cómo voy?', tabs: [['inicio', 'Resumen'], ['agenda', 'Mes a mes'], ['consulta', 'Consultar una fecha'], ['informe', 'Cómo se calcula']] },
+  { id: 'pagos', icono: 'bell', nombre: 'Pagos', pregunta: '¿Qué tengo que pagar y cuándo?', tabs: [['alertas', 'Próximos pagos'], ['calendario', 'Calendario']] },
+  { id: 'dinero', icono: 'wallet', nombre: 'Mi dinero', pregunta: '¿Cuánto gano, gasto y debo?', tabs: [['deudas', 'Lo que debo'], ['ingresos', 'Lo que gano'], ['vida', 'Lo que gasto']] },
+  { id: 'planes', icono: 'target', nombre: 'Mis planes', pregunta: '¿Qué quiero lograr?', tabs: [['metas', 'Metas de compra'], ['prestamos', 'Préstamos'], ['misiones', 'Retos para juntar dinero']] },
+  { id: 'perfil', icono: 'user', nombre: 'Perfil', pregunta: 'Tus datos y ajustes', tabs: [['perfil', 'Perfil']] },
+];
+export const seccionDe = (ruta) => SECCIONES.find((s) => s.tabs.some(([r]) => r === ruta)) || SECCIONES[0];
+/** Pestañas de la sección a la que pertenece la ruta. */
+export const tabsDe = (ruta) => { const s = seccionDe(ruta); return s.tabs.length > 1 ? tabs(s.tabs, ruta) : ''; };
+
+/** Vista sencilla (frases y pocos números) o detallada (tablas, gráficas y cálculos). */
+export function aplicarVista(v) {
+  state.vista = v === 'detallada' ? 'detallada' : 'sencilla';
+  document.body.classList.toggle('vista-sencilla', state.vista === 'sencilla');
+  document.body.classList.toggle('vista-detallada', state.vista === 'detallada');
+}
+
+/** Registro de acciones: cada vista agrega las suyas. data-act="nombre" en un botón las dispara. */
+export const actions = {};
+/** Registro de vistas por ruta. */
+export const views = {};
+/** Re-render: lo define app.js. */
+export const ui = { render: () => {} };
+
+/* ------------------------------ Formato ------------------------------ */
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+/** En vista sencilla se redondea al peso y no se muestran centavos ($6,259); en detallada, exacto ($6,259.00). */
+export const money = (c) => {
+  const m = state.data?.perfil?.moneda || 'MXN';
+  if (state.vista !== 'sencilla' || !Number.isFinite(c)) return E.formatMoney(c, m);
+  return E.formatMoney(Math.round(c / 100) * 100, m).replace(/[.,]00(?=\D*$)/, '');
+};
+export const signed = (c) => `${c < 0 ? '−' : ''}${money(Math.abs(c))}`;
+export const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+export const MESES_L = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+export function fdate(iso, conDia = false) {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-').map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${conDia ? DIAS[dow] + ' ' : ''}${d} ${MESES[m - 1]} ${y}`;
+}
+/** Texto del motor con fechas ISO convertidas a formato legible. */
+export const tx = (s) => esc(String(s ?? '').replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (m) => fdate(m)));
+export const nowISO = () => new Date().toISOString();
+export const freqCorta = (rec) => (E.FRECUENCIAS[rec?.freq] || '').split(' (')[0];
+
+/* --------------------------- Plan y cálculo --------------------------- */
+
+export function simulados() {
+  return (state.data?.creditos || []).filter((c) => c.simular && !c.archivado).map((c) => c.id);
+}
+/** Datos reales + préstamos en simulación. */
+export function planBase() {
+  return E.withCredits(state.data, simulados());
+}
+/** Plan vigente: datos reales + préstamos simulados + compras de metas programadas. */
+export function planData() {
+  return E.withGoals(planBase(), state.metas);
+}
+
+export function recompute() {
+  if (!state.data || !state.data.perfil.fechaInicial) { state.proj = null; state.metas = null; return; }
+  const opts = { escenario: state.data.perfil.escenario, hoy: state.hoy };
+  state.metas = (state.data.metas || []).some((g) => !g.comprada && !g.archivado) ? E.goalSchedule(planBase(), opts) : null;
+  const ultimaMeta = (state.metas?.metas || []).map((r) => r.fecha).filter(Boolean).sort().pop();
+  state.proj = E.project(planData(), { ...opts, hastaMin: ultimaMeta ? E.addMonthsClamped(ultimaMeta, 1) : null });
+}
+
+export function totals() {
+  return E.sectionTotals(planData(), state.hoy, state.periodo);
+}
+
+const ESTADOS = {
+  viable: 'Ruta financiada', no_financiada: 'Hay meses en que te falta dinero', incompleta: 'Diagnóstico incompleto',
+  fuera_horizonte: 'Fuera del horizonte', sin_deudas: 'Sin deudas registradas',
+};
+export const estadoCorto = (k) => ESTADOS[k] || k;
+
+function resumen() {
+  const p = state.proj;
+  if (!p || !p.ok) return null;
+  const inf = E.freedomReport(planData(), p);
+  return { faltante: p.faltanteMaximo, libre: p.libreHoy, libertad: inf?.libertad || p.cero.fecha || null };
+}
+
+/** Guarda, recalcula y explica qué cambió. */
+export function commit(accion, detalle = {}) {
+  const antes = resumen();
+  store.audit(state.data, accion, detalle);
+  store.save(state.modo, state.data);
+  recompute();
+  const despues = resumen();
+  state.cambio = describeChange(antes, despues);
+  ui.render();
+}
+
+function describeChange(a, b) {
+  if (!a || !b) return null;
+  const partes = [];
+  if (a.libertad !== b.libertad) partes.push(`fecha de libertad ${fdate(a.libertad)} → ${fdate(b.libertad)}`);
+  if (a.faltante !== b.faltante) partes.push(`dinero que necesitas conseguir ${money(a.faltante)} → ${money(b.faltante)}`);
+  if (a.libre !== b.libre) partes.push(`puedes gastar hoy ${money(a.libre)} → ${money(b.libre)}`);
+  return { texto: partes.length ? partes.join(' · ') : 'Guardado. Tu proyección no cambió.' };
+}
+
+/** Mantiene el scroll al volver a pintar (para controles dentro de la página). */
+export function keepScroll(fn) {
+  const y = window.scrollY;
+  fn();
+  window.scrollTo(0, y);
+}
+
+/* ------------------------------ Íconos ------------------------------ */
+
+const P = {
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+  report: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+  income: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/>',
+  life: '<path d="M4 20V10l8-6 8 6v10"/><path d="M10 20v-6h4v6"/>',
+  debt: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  loan: '<path d="M4 10l8-5 8 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+  backup: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 19h14"/>',
+  spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
+  wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4z"/><path d="M4 7V5h12v2M16 13h2"/>',
+  plan: '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+};
+export const icon = (k, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || ''}</svg>`;
+
+/* --------------------------- Piezas visuales --------------------------- */
+
+export function seg(name, val, opts, extra = '') {
+  return `<div class="seg" role="group" ${extra}>${opts.map(([v, l]) => `<button type="button" class="${val === v ? 'on' : ''}" aria-pressed="${val === v}" data-act="set-${name}" data-v="${esc(v)}">${l}</button>`).join('')}</div>`;
+}
+export function stat(label, value, note = '', tone = '', ayuda = '') {
+  return `<div class="stat ${tone}"><p class="stat-l">${label}${ayuda ? info(ayuda, label) : ''}</p><p class="stat-v">${value}</p>${note ? `<p class="stat-n">${note}</p>` : ''}</div>`;
+}
+/** Botón ⓘ que explica en una línea qué significa un dato. */
+export function info(texto, titulo = '') {
+  return `<button type="button" class="info" data-act="info" data-t="${esc(texto)}" data-h="${esc(String(titulo).replace(/<[^>]*>/g, ''))}" aria-label="Qué significa${titulo ? ' ' + esc(String(titulo).replace(/<[^>]*>/g, '')) : ''}">i</button>`;
+}
+actions['set-vista'] = (b) => keepScroll(() => { aplicarVista(b.dataset.v); guardarPref('cero.vista', state.vista); ui.render(); });
+actions.info = (b) => openSheet(b.dataset.h || '¿Qué significa?', `<p class="info-txt">${esc(b.dataset.t)}</p><div class="sheet-actions"><button class="btn primary" data-close-sheet>Entendido</button></div>`, { eyebrow: 'Ayuda' });
+export function pill(texto, tono = 'neutro') {
+  return `<span class="pill ${tono}">${texto}</span>`;
+}
+export function empty(t, s, accion = '') {
+  return `<div class="empty"><p class="empty-t">${t}</p><p class="muted small">${s}</p>${accion}</div>`;
+}
+export function pageHead({ crumb, title, sub = '', actions: acts = '' }) {
+  return `<header class="page-head"><div class="ph-text"><p class="crumb">${crumb}</p><h1>${title}</h1>${sub ? `<p class="ph-sub">${sub}</p>` : ''}</div>${acts ? `<div class="ph-actions">${acts}</div>` : ''}</header>`;
+}
+export function tabs(items, actual) {
+  return `<nav class="tabs" aria-label="Secciones">${items.map(([r, l]) => `<a href="#${r}" class="${r === actual ? 'on' : ''}" ${r === actual ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+}
+export function barRows(items, total, { tono = 'pri', vacio = 'Sin montos en este periodo.', clase = () => '', act = 'ver-item' } = {}) {
+  const max = Math.max(...items.map((x) => x.monto), 0);
+  if (!items.length || max === 0) return `<p class="tiny">${vacio}</p>`;
+  return `<div class="bars">${items.map((x) => {
+    const pct = total > 0 ? Math.round((x.monto / total) * 100) : 0;
+    const w = Math.max(2, Math.round((x.monto / max) * 100));
+    return `<button type="button" class="bar-row" ${x.id ? `data-act="${act}" data-id="${esc(x.id)}" data-col="${esc(x.col || '')}"` : 'disabled'}>
+      <span class="bar-top"><span class="bar-l">${esc(x.etiqueta)}</span><span class="bar-v">${money(x.monto)} <small>${pct}%</small></span></span>
+      <span class="bar-track"><span class="bar-fill ${tono} ${clase(x)}" style="width:${x.monto ? w : 0}%"></span></span>
+    </button>`;
+  }).join('')}</div>`;
+}
+export function periodSeg(t) {
+  const opts = [['30d', '30 días'], ['mes', 'Por mes'], ['todo', 'Hasta el final']];
+  return `<div class="period">${seg('periodo', state.periodo, opts)}<p class="tiny">${esc(t.rango.etiqueta)}: ${fdate(t.rango.desde)} – ${fdate(t.rango.hasta)}${t.rango.sinFin ? ' (hay deudas sin fecha final)' : ''}${t.rango.divisor > 1 ? ' ÷ 12' : ''}</p></div>`;
+}
+export function balanceStrip(t) {
+  const b = t.balance;
+  const ok = b.queda >= 0;
+  const cell = (href, l, v, s) => `<a class="bal-c" href="${href}"><span class="bal-l">${l}</span><span class="bal-v">${s}${money(Math.abs(v))}</span></a>`;
+  return `<div class="balance" aria-label="Balance del periodo">
+    ${cell('#ingresos', t.escenario === 'conservador' ? 'Ingresos confirmados' : 'Ingresos conf. + est.', b.ingresos, '+')}
+    ${cell('#vida', 'Vida', b.gastos, '−')}
+    ${cell('#deudas', 'Deudas', b.deudas, '−')}
+    ${b.prestamos ? cell('#prestamos', 'Préstamo (prestado)', b.prestamos, '+') : ''}
+    ${b.liquidaciones ? cell('#prestamos', 'Liquidaciones', b.liquidaciones, '−') : ''}
+    <div class="bal-c res ${ok ? 'ok' : 'falta'}"><span class="bal-l">${ok ? 'Te queda' : 'Te falta'}</span><span class="bal-v">${money(Math.abs(b.queda))}</span></div>
+  </div>`;
+}
+
+/** Tabla responsiva: en el teléfono cada fila se vuelve una tarjeta compacta. */
+export function table(cols, rows, { act, col, vacio = '' } = {}) {
+  if (!rows.length) return vacio;
+  return `<div class="tbl-wrap"><table class="tbl">
+    <thead><tr>${cols.map((c) => `<th scope="col" class="${c.num ? 'num' : ''} ${c.hideSm ? 'hide-sm' : ''} ${c.det ? 'det' : ''}">${c.t}</th>`).join('')}<th class="chev-col"><span class="sr">Abrir</span></th></tr></thead>
+    <tbody>${rows.map((r) => `<tr class="${r.clase || ''}" ${act ? `data-act="${act}" data-id="${esc(r.id)}" data-col="${esc(col || '')}" tabindex="0" role="button" aria-label="Abrir ${esc(r.aria || '')}"` : ''}>${r.cells.map((c, i) => `<td class="${cols.at(i).num ? 'num' : ''} ${cols.at(i).hideSm ? 'hide-sm' : ''} ${cols.at(i).det ? 'det' : ''} ${i === 0 ? 'lead' : ''}" data-l="${esc(cols.at(i).t)}">${c}</td>`).join('')}<td class="chev-col">${icon('chev', 16)}</td></tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+/* ----------------------------- Formularios ----------------------------- */
+
+export function field(f) {
+  const id = `f_${f.name}`;
+  const req = f.required ? 'required' : '';
+  const help = f.help ? `<small class="help">${esc(f.help)}</small>` : '';
+  let input;
+  switch (f.type) {
+    case 'money':
+      input = `<div class="money-in"><span>$</span><input id="${id}" name="${f.name}" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${Number.isInteger(f.value) ? E.fromCents(f.value) : ''}" ${req}></div>`;
+      break;
+    case 'select':
+      input = `<select id="${id}" name="${f.name}" ${req}>${Object.entries(f.options).map(([v, l]) => `<option value="${esc(v)}" ${String(f.value ?? '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+      break;
+    case 'checkbox':
+      return `<label class="check"><input type="checkbox" name="${f.name}" ${f.value ? 'checked' : ''}> ${esc(f.label)}</label>${help}`;
+    case 'textarea':
+      input = `<textarea id="${id}" name="${f.name}" rows="${f.rows || 3}" placeholder="${esc(f.placeholder || '')}">${esc(f.value || '')}</textarea>`;
+      break;
+    default:
+      input = `<input id="${id}" name="${f.name}" type="${f.type}" value="${esc(f.value ?? '')}" ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''} ${f.step ? `step="${f.step}"` : ''} ${req}>`;
+  }
+  return `<div class="field" data-field="${f.name}"><label for="${id}">${esc(f.label)}${f.required ? ' <span aria-hidden="true">*</span>' : ''}</label>${input}${help}<p class="ferr" hidden></p></div>`;
+}
+
+export function recFields(rec = {}, labels = {}) {
+  const freq = rec.freq || 'mensual';
+  return `<fieldset class="rec"><legend>${labels.legend || 'Calendario'}</legend>
+    ${field({ name: 'freq', label: 'Frecuencia', type: 'select', options: E.FRECUENCIAS, value: freq })}
+    ${field({ name: 'inicio', label: labels.inicio || 'Primera fecha', type: 'date', value: rec.inicio || state.hoy, required: true })}
+    <div class="qdays" ${freq === 'quincenal' ? '' : 'hidden'}>
+      ${field({ name: 'dia1', label: 'Primer día del mes', type: 'number', value: rec.dia1 && rec.dia1 !== 'fin' ? rec.dia1 : 15, min: 1, max: 31 })}
+      ${field({ name: 'dia2', label: 'Segundo día (vacío = fin de mes)', type: 'number', value: rec.dia2 && rec.dia2 !== 'fin' ? rec.dia2 : '', min: 1, max: 31 })}
+    </div>
+    <div class="row2 not-once" ${freq === 'unica' || labels.sinFin ? 'hidden' : ''}>
+      ${field({ name: 'veces', label: labels.veces || 'Número de veces', type: 'number', value: rec.veces ?? '', min: 1 })}
+      ${field({ name: 'fin', label: 'o hasta la fecha', type: 'date', value: rec.fin || '' })}
+    </div>
+    ${labels.nota ? `<small class="help">${labels.nota}</small>` : ''}
+  </fieldset>`;
+}
+
+export function rMoney(fd, k, errs, { required = false, min = 0 } = {}) {
+  const raw = (fd.get(k) || '').toString().trim();
+  if (!raw) { if (required) errs[k] = 'Requerido.'; return null; }
+  const c = E.toCents(raw);
+  if (c === null) { errs[k] = 'Escribe un monto válido (ej. 1500 o 1,500.50).'; return null; }
+  if (c < min) { errs[k] = 'No puede ser negativo.'; return null; }
+  return c;
+}
+export function rText(fd, k, errs, required = false) {
+  const v = (fd.get(k) || '').toString().trim().slice(0, 120);
+  if (required && !v) errs[k] = 'Requerido.';
+  return v;
+}
+export function rDate(fd, k, errs, required = false) {
+  const v = (fd.get(k) || '').toString();
+  if (!v) { if (required) errs[k] = 'Requerido.'; return null; }
+  if (!E.isValidISO(v)) { errs[k] = 'Fecha inválida.'; return null; }
+  return v;
+}
+export function rInt(fd, k, errs, { min, max } = {}) {
+  const v = (fd.get(k) || '').toString().trim();
+  if (!v) return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || (min !== undefined && n < min) || (max !== undefined && n > max)) { errs[k] = `Número entero${min !== undefined ? ` desde ${min}` : ''}${max !== undefined ? ` hasta ${max}` : ''}.`; return null; }
+  return n;
+}
+export function rNum(fd, k, errs, { min = 0, max = 1000, required = false } = {}) {
+  const v = (fd.get(k) || '').toString().trim().replace('%', '').replace(',', '.');
+  if (!v) { if (required) errs[k] = 'Requerido.'; return null; }
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) { errs[k] = `Número entre ${min} y ${max}.`; return null; }
+  return n;
+}
+export function rRec(fd, errs) {
+  const freq = fd.get('freq');
+  const rec = { freq, inicio: rDate(fd, 'inicio', errs, true) };
+  if (freq !== 'unica') {
+    const veces = rInt(fd, 'veces', errs, { min: 1, max: 2000 });
+    const fin = rDate(fd, 'fin', errs);
+    if (veces) rec.veces = veces;
+    if (fin) { if (rec.inicio && fin < rec.inicio) errs.fin = 'Debe ser posterior a la primera fecha.'; else rec.fin = fin; }
+  }
+  if (freq === 'quincenal') {
+    rec.dia1 = rInt(fd, 'dia1', errs, { min: 1, max: 31 }) || 15;
+    rec.dia2 = rInt(fd, 'dia2', errs, { min: 1, max: 31 }) || 'fin';
+  }
+  return rec;
+}
+
+export function upsert(col, obj) {
+  if (!state.data[col]) state.data[col] = [];
+  const arr = state.data[col];
+  const now = nowISO();
+  const i = arr.findIndex((x) => x.id === obj.id);
+  if (i >= 0) arr[i] = { ...arr[i], ...obj, actualizado: now, version: (arr[i].version || 1) + 1 };
+  else arr.push({ ...obj, creado: now, actualizado: now, version: 1 });
+  return i >= 0 ? 'editar' : 'crear';
+}
+
+export function showErrs(form, errs) {
+  const keys = Object.keys(errs);
+  for (const k of keys) {
+    const fe = form.querySelector(`[data-field="${k}"] .ferr`);
+    if (fe) { fe.textContent = errs[k]; fe.hidden = false; }
+  }
+  return keys.length > 0;
+}
+
+/* ------------------------------ Diálogos ------------------------------ */
+
+const $dlg = () => document.getElementById('dlg');
+
+/** Formulario en hoja inferior. onSubmit(fd, errs) → false para mantenerlo abierto. */
+export function openDialog(title, bodyHTML, onSubmit, { submitLabel = 'Guardar', onReady } = {}) {
+  const dlg = $dlg();
+  dlg.innerHTML = `<form method="dialog" class="dlg-form" novalidate>
+    <header class="dlg-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Cerrar">${icon('close')}</button></header>
+    <div class="dlg-body">${bodyHTML}</div>
+    <p class="error form-err" hidden></p>
+    <footer class="dlg-foot"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn primary">${esc(submitLabel)}</button></footer>
+  </form>`;
+  const form = dlg.querySelector('form');
+  form.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) dlg.close(); });
+  const freq = form.querySelector('[name=freq]');
+  if (freq) freq.addEventListener('change', () => {
+    form.querySelector('.qdays').hidden = freq.value !== 'quincenal';
+    const no = form.querySelector('.not-once'); if (no && !no.dataset.sinfin) no.hidden = freq.value === 'unica';
+  });
+  if (onReady) onReady(form);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    form.querySelectorAll('.ferr').forEach((x) => (x.hidden = true));
+    const g = form.querySelector('.form-err'); g.hidden = true;
+    const errs = {};
+    const res = onSubmit(new FormData(form), errs);
+    const keys = Object.keys(errs);
+    if (keys.length) {
+      for (const k of keys) {
+        const fe = form.querySelector(`[data-field="${k}"] .ferr`);
+        if (fe) { fe.textContent = errs[k]; fe.hidden = false; } else { g.textContent = errs[k]; g.hidden = false; }
+      }
+      form.querySelector(`[data-field="${keys[0]}"] input, [data-field="${keys[0]}"] select, [data-field="${keys[0]}"] textarea`)?.focus();
+      return;
+    }
+    if (res !== false && dlg.open) dlg.close();
+  });
+  dlg.showModal();
+  form.querySelector('input,select,textarea')?.focus();
+}
+
+/** Hoja de detalle (sin formulario). Los botones dentro usan data-act normales. */
+export function openSheet(title, bodyHTML, { eyebrow = '' } = {}) {
+  const dlg = $dlg();
+  dlg.innerHTML = `<div class="dlg-form sheet">
+    <header class="dlg-head"><div>${eyebrow ? `<p class="eyebrow">${eyebrow}</p>` : ''}<h2>${esc(title)}</h2></div><button type="button" class="icon-btn" data-close aria-label="Cerrar">${icon('close')}</button></header>
+    <div class="dlg-body">${bodyHTML}</div>
+  </div>`;
+  dlg.querySelectorAll('[data-close], [data-close-sheet]').forEach((b) => b.addEventListener('click', () => dlg.close()));
+  if (!dlg.open) dlg.showModal();
+}
+export function closeDialog() {
+  const d = $dlg(); if (d?.open) d.close();
+}
+
+export function ask(msg, { ok = 'Aceptar', cancel = 'Cancelar', peligro = false } = {}) {
+  return new Promise((resolve) => {
+    const dlg = $dlg();
+    dlg.innerHTML = `<div class="dlg-form confirm"><div class="dlg-body"><p>${esc(msg)}</p></div>
+      <footer class="dlg-foot"><button type="button" class="btn ghost" data-r="0">${esc(cancel)}</button><button type="button" class="btn ${peligro ? 'danger-fill' : 'primary'}" data-r="1">${esc(ok)}</button></footer></div>`;
+    const done = (v) => { dlg.close(); resolve(v); };
+    dlg.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', (ev) => { ev.stopPropagation(); done(b.dataset.r === '1'); }));
+    dlg.addEventListener('cancel', () => resolve(false), { once: true });
+    if (!dlg.open) dlg.showModal();
+  });
+}
+export const notify = (msg) => ask(msg, { ok: 'Entendido', cancel: 'Cerrar' });
+
+export function showExport(json) {
+  const dlg = $dlg();
+  dlg.innerHTML = `<div class="dlg-form"><header class="dlg-head"><h2>Respaldo de tus datos</h2><button type="button" class="icon-btn" data-x aria-label="Cerrar">${icon('close')}</button></header>
+    <div class="dlg-body"><p class="small">Si no se descargó un archivo, copia este texto y guárdalo (por ejemplo, en tus notas) como <strong>cero-respaldo.json</strong>. Para restaurar, ve a Perfil y toca <strong>Pegar respaldo copiado</strong>.</p>
+    <textarea readonly rows="10" id="exp-txt"></textarea><p class="small ok-t" id="exp-ok" hidden>✓ Copiado</p></div>
+    <footer class="dlg-foot"><button type="button" class="btn ghost" data-x>Cerrar</button><button type="button" class="btn primary" id="exp-copy">Copiar</button></footer></div>`;
+  dlg.querySelector('#exp-txt').value = json;
+  dlg.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', () => dlg.close()));
+  dlg.querySelector('#exp-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(json); } catch { dlg.querySelector('#exp-txt').select(); }
+    dlg.querySelector('#exp-ok').hidden = false;
+  });
+  if (!dlg.open) dlg.showModal();
+}
+
+/**
+ * Lista de pagos o cobros agrupada por mes (encabezado con número y total).
+ * Los primeros `abiertos` meses se ven; el resto queda en "Ver más" para no perder ninguno.
+ */
+export function listaPorMes(rows, fila, { abiertos = 6, palabra = ['pago', 'pagos'] } = {}) {
+  if (!rows.length) return '';
+  const grupos = [];
+  for (const r of rows) {
+    const k = r.fecha.slice(0, 7);
+    if (!grupos.length || grupos.at(-1).k !== k) grupos.push({ k, items: [] });
+    grupos.at(-1).items.push(r);
+  }
+  const bloque = (g) => {
+    const [y, m] = g.k.split('-').map(Number);
+    const tot = g.items.reduce((a, x) => a + x.monto, 0);
+    return `<div class="mes-g"><p class="mes-h"><span>${MESES_L[m - 1]} ${y}</span><span>${g.items.length} ${g.items.length === 1 ? palabra[0] : palabra[1]} · ${money(tot)}</span></p><ul class="pay-list">${g.items.map(fila).join('')}</ul></div>`;
+  };
+  const vis = grupos.slice(0, abiertos), resto = grupos.slice(abiertos);
+  const nResto = resto.reduce((a, g) => a + g.items.length, 0);
+  return vis.map(bloque).join('') + (resto.length ? `<details class="more"><summary>Ver ${resto.length} ${resto.length === 1 ? 'mes' : 'meses'} más (${nResto} ${nResto === 1 ? palabra[0] : palabra[1]})</summary>${resto.map(bloque).join('')}</details>` : '');
+}
+
+/* ---------------------- Cambiar cuánto dinero tengo hoy ---------------------- */
+
+actions['editar-saldo'] = () => {
+  const p = state.data.perfil;
+  const actual = state.proj?.ok ? state.proj.liquidoHoy : p.saldoInicial;
+  openDialog('¿Cuánto dinero tienes hoy?', `
+    <p class="small muted">Escribe lo que tienes realmente hoy entre efectivo y cuentas (sin tarjetas de crédito). Tu plan se recalcula desde hoy con este monto.</p>
+    ${field({ name: 'saldo', label: 'Dinero que tengo hoy', type: 'money', value: actual, required: true })}
+    ${field({ name: 'reserva', label: 'De eso, cuánto quieres guardar sin tocar (reserva)', type: 'money', value: p.reservaProtegida || 0, help: 'Puede ser 0. CERO no cuenta este dinero para gastar.' })}
+    <p class="tiny">Antes: ${money(p.saldoInicial)} registrados el ${fdate(p.fechaInicial)}.</p>
+  `, (fd, errs) => {
+    const saldo = rMoney(fd, 'saldo', errs, { required: true });
+    const reserva = rMoney(fd, 'reserva', errs) || 0;
+    if (Object.keys(errs).length) return false;
+    Object.assign(p, { saldoInicial: saldo, reservaProtegida: reserva, fechaInicial: state.hoy, conciliadoEn: nowISO() });
+    commit('conciliar_saldo', { saldo });
+  }, { submitLabel: 'Guardar' });
+};

@@ -1,0 +1,475 @@
+// Pruebas del motor financiero CERO v0.1 — ejecutar con:  node --test tests/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  toCents, expandRecurrence, lastOccurrence, addMonthsClamped, project, budgetAmount,
+  proposePreventionMission, missionProgress, monthsToZeroNoInterest, compareSubstitution,
+  debtPendingTotal, transactionApplies,
+} from '../js/engine.js';
+import { validateDataset, emptyDataset } from '../js/schema.js';
+
+const $ = (pesos) => pesos * 100;
+const base = (over = {}) => ({
+  ...emptyDataset(),
+  perfil: { ...emptyDataset().perfil, fechaInicial: '2027-01-01', saldoInicial: 0, reservaProtegida: 0, ...over },
+});
+
+test('Dinero: conversión a centavos sin flotantes', () => {
+  assert.equal(toCents('1,234.5'), 123450);
+  assert.equal(toCents('$ 90,000'), 9000000);
+  assert.equal(toCents('0.1'), 10);
+  assert.equal(toCents('abc'), null);
+  assert.equal(toCents('1.234'), null);
+  assert.equal(toCents(19.99), 1999);
+});
+
+test('Caso sin intereses: $90,000 → 18 meses con $5,000; 12 con $7,500; diferencia 6', () => {
+  const a = monthsToZeroNoInterest($(90000), $(5000));
+  const b = monthsToZeroNoInterest($(90000), $(7500));
+  assert.equal(a, 18);
+  assert.equal(b, 12);
+  assert.equal(a - b, 6);
+});
+
+test('Caso de liquidez: alerta faltante de $1,000 el día 5 aunque el periodo cierre positivo', () => {
+  const d = base();
+  d.deudas.push({ id: 'd1', alias: 'Tarjeta', calendario: 'recurrente', cuota: $(1000), rec: { freq: 'unica', inicio: '2027-01-05' }, saldoCapital: $(1000) });
+  d.ingresos.push({ id: 'i1', fuente: 'Pago cliente', monto: $(2000), certeza: 'confirmado', rec: { freq: 'unica', inicio: '2027-01-10' } });
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.equal(p.primerFaltante.fecha, '2027-01-05');
+  assert.equal(p.primerFaltante.monto, $(1000));
+  assert.equal(p.dias.find((x) => x.fecha === '2027-01-10').cierre, $(1000)); // termina positivo
+  assert.equal(p.cero.estado, 'no_financiada');
+  assert.equal(p.cero.fecha, null); // no se inventa fecha
+});
+
+test('Mismo día: el ingreso NO se supone antes del pago (orden conservador)', () => {
+  const d = base();
+  d.deudas.push({ id: 'd1', alias: 'Préstamo', calendario: 'recurrente', cuota: $(500), rec: { freq: 'unica', inicio: '2027-01-03' } });
+  d.ingresos.push({ id: 'i1', fuente: 'Sueldo', monto: $(800), certeza: 'confirmado', rec: { freq: 'unica', inicio: '2027-01-03' } });
+  const p = project(d, { hoy: '2027-01-01' });
+  const dia = p.dias.find((x) => x.fecha === '2027-01-03');
+  assert.equal(dia.minIntradia, -$(500));
+  assert.equal(dia.faltante, $(500));
+  assert.equal(dia.cierre, $(300));
+});
+
+test('Fechas: mensual día 31 se recorta a fin de mes y respeta bisiesto', () => {
+  const f = expandRecurrence({ freq: 'mensual', inicio: '2028-01-31', veces: 4 }, '2028-01-01', '2028-12-31');
+  assert.deepEqual(f, ['2028-01-31', '2028-02-29', '2028-03-31', '2028-04-30']);
+  assert.equal(addMonthsClamped('2027-01-31', 1), '2027-02-28');
+});
+
+test('Fechas: bimestral cada 2 meses con recorte a fin de mes', () => {
+  const f = expandRecurrence({ freq: 'bimestral', inicio: '2027-12-31', veces: 4 }, '2027-01-01', '2028-12-31');
+  assert.deepEqual(f, ['2027-12-31', '2028-02-29', '2028-04-30', '2028-06-30']);
+  assert.equal(lastOccurrence({ freq: 'bimestral', inicio: '2027-01-15', veces: 6 }), '2027-11-15');
+});
+
+test('Fechas: cada 14 días es distinto de quincena 15/fin de mes', () => {
+  const c14 = expandRecurrence({ freq: 'cada14', inicio: '2027-01-15' }, '2027-01-01', '2027-02-28');
+  const q = expandRecurrence({ freq: 'quincenal', inicio: '2027-01-15', dia1: 15, dia2: 'fin' }, '2027-01-01', '2027-02-28');
+  assert.deepEqual(c14, ['2027-01-15', '2027-01-29', '2027-02-12', '2027-02-26']);
+  assert.deepEqual(q, ['2027-01-15', '2027-01-31', '2027-02-15', '2027-02-28']);
+});
+
+test('Fechas: recurrencia finita y fecha final', () => {
+  const f = expandRecurrence({ freq: 'semanal', inicio: '2027-01-04', veces: 3 }, '2027-01-01', '2027-12-31');
+  assert.deepEqual(f, ['2027-01-04', '2027-01-11', '2027-01-18']);
+  assert.equal(lastOccurrence({ freq: 'mensual', inicio: '2027-01-10', veces: 12 }), '2027-12-10');
+  assert.equal(lastOccurrence({ freq: 'mensual', inicio: '2027-01-10' }), null);
+  const g = expandRecurrence({ freq: 'semanal', inicio: '2027-01-04', fin: '2027-01-20' }, '2027-01-01', '2027-12-31');
+  assert.equal(g.length, 3);
+});
+
+test('Fechas: el conteo de cuotas incluye las anteriores al rango visible', () => {
+  const f = expandRecurrence({ freq: 'mensual', inicio: '2027-01-10', veces: 3 }, '2027-02-01', '2027-12-31');
+  assert.deepEqual(f, ['2027-02-10', '2027-03-10']);
+});
+
+test('Presupuesto protegido: nunca debajo del mínimo', () => {
+  const item = { habitual: $(3000), optimizado: $(1500), minimo: $(2000) };
+  assert.equal(budgetAmount(item, 'habitual'), $(3000));
+  assert.equal(budgetAmount(item, 'optimizado'), $(2000));
+  assert.equal(budgetAmount(item, 'intensivo'), $(2000));
+});
+
+test('Presupuesto insuficiente: no recorta mínimos ni promete fecha', () => {
+  const d = base({ saldoInicial: $(1000), nivelPresupuesto: 'intensivo' });
+  d.ingresos.push({ id: 'i', fuente: 'Sueldo', monto: $(4000), certeza: 'confirmado', rec: { freq: 'mensual', inicio: '2027-01-15' } });
+  d.gastos.push({ id: 'g', nombre: 'Comida', esencial: true, habitual: $(4000), minimo: $(3500), rec: { freq: 'mensual', inicio: '2027-01-01' } });
+  d.deudas.push({ id: 'd', alias: 'Nómina', calendario: 'recurrente', cuota: $(1500), rec: { freq: 'mensual', inicio: '2027-01-20', veces: 6 } });
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.ok(p.faltanteMaximo > 0);
+  assert.equal(p.cero.estado, 'no_financiada');
+  assert.equal(p.cero.fecha, null);
+  assert.equal(p.dias.find((x) => x.fecha === '2027-01-01').salidas, -$(3500)); // usa el mínimo, no menos
+});
+
+test('Ingreso potencial: excluido en conservador y probable', () => {
+  const d = base();
+  d.ingresos.push({ id: 'a', fuente: 'Proyecto posible', monto: $(5000), certeza: 'potencial', rec: { freq: 'unica', inicio: '2027-01-05' } });
+  d.ingresos.push({ id: 'b', fuente: 'Ventas estimadas', monto: $(1000), certeza: 'estimado', rec: { freq: 'unica', inicio: '2027-01-05' } });
+  const c = project(d, { escenario: 'conservador', hoy: '2027-01-01' });
+  const pr = project(d, { escenario: 'probable', hoy: '2027-01-01' });
+  assert.equal(c.dias.at(-1).cierre, 0);
+  assert.equal(pr.dias.at(-1).cierre, $(1000));
+  assert.equal(c.excluidos.length, 2);
+  assert.equal(pr.excluidos.length, 1);
+});
+
+test('Ruta viable: fecha CERO = última cuota contractual', () => {
+  const d = base({ saldoInicial: $(10000) });
+  d.ingresos.push({ id: 'i', fuente: 'Sueldo', monto: $(8000), certeza: 'confirmado', rec: { freq: 'quincenal', inicio: '2027-01-15', dia1: 15, dia2: 'fin' } });
+  d.deudas.push({ id: 'd', alias: 'Tarjeta', calendario: 'recurrente', cuota: $(2000), rec: { freq: 'mensual', inicio: '2027-01-20', veces: 6 } });
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.equal(p.cero.estado, 'viable');
+  assert.equal(p.cero.fecha, '2027-06-20');
+  assert.equal(debtPendingTotal(d.deudas[0], '2027-01-01'), $(12000));
+});
+
+test('Deuda sin fecha de término: proyección incompleta, sin fecha CERO', () => {
+  const d = base({ saldoInicial: $(5000) });
+  d.deudas.push({ id: 'd', alias: 'Tarjeta', calendario: 'recurrente', cuota: $(500), rec: { freq: 'mensual', inicio: '2027-01-20' } });
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.equal(p.cero.estado, 'incompleta');
+  assert.equal(p.cero.fecha, null);
+  assert.ok(p.advertencias.some((a) => a.includes('sin')|| a.includes('no tiene')));
+});
+
+test('Sin deudas: estado sin_deudas; saldo libre descuenta la reserva', () => {
+  const d = base({ saldoInicial: $(3000), reservaProtegida: $(1000) });
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.equal(p.cero.estado, 'sin_deudas');
+  assert.equal(p.libreHoy, $(2000));
+});
+
+test('Saldo libre hoy = mínimo futuro − reserva (no lo que hay en la cuenta)', () => {
+  const d = base({ saldoInicial: $(5000), reservaProtegida: $(500) });
+  d.deudas.push({ id: 'd', alias: 'Pago', calendario: 'recurrente', cuota: $(3000), rec: { freq: 'unica', inicio: '2027-01-10' } });
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.equal(p.liquidoHoy, $(5000));
+  assert.equal(p.libreHoy, $(1500));
+});
+
+test('Misión de prevención: monto y fecha vienen del motor', () => {
+  const d = base();
+  d.deudas.push({ id: 'd1', alias: 'Tarjeta', calendario: 'recurrente', cuota: $(750), rec: { freq: 'unica', inicio: '2027-01-07' } });
+  d.gastos.push({ id: 'g', nombre: 'Salidas', esencial: false, habitual: $(200), minimo: 0, rec: { freq: 'semanal', inicio: '2027-01-02' } });
+  d.ingresos.push({ id: 'i', fuente: 'Sueldo', monto: $(2000), certeza: 'confirmado', rec: { freq: 'unica', inicio: '2027-01-15' } });
+  const p = project(d, { hoy: '2027-01-01' });
+  const m = proposePreventionMission(d, p);
+  assert.equal(m.fechaLimite, '2027-01-02'); // el gasto del día 2 ya genera faltante
+  assert.equal(m.objetivo, p.primerFaltante.montoEpisodio);
+  assert.ok(m.acciones.some((a) => a.tipo === 'optimizacion'));
+});
+
+test('Misión: los préstamos no cuentan como avance; no hay doble conteo entre misiones', () => {
+  const tx = [
+    { id: 't1', misionId: 'm1', tipo: 'utilidad_extra', monto: $(400), fecha: '2027-01-02' },
+    { id: 't2', misionId: 'm1', tipo: 'venta_articulo', monto: $(250), fecha: '2027-01-03' },
+    { id: 't3', misionId: 'm1', tipo: 'gasto_evitado', monto: $(100), fecha: '2027-01-04' },
+    { id: 't4', misionId: 'm1', tipo: 'financiamiento', monto: $(5000), fecha: '2027-01-04' },
+    { id: 't5', misionId: 'm2', tipo: 'utilidad_extra', monto: $(300), fecha: '2027-01-04' },
+  ];
+  assert.equal(missionProgress({ id: 'm1' }, tx), $(750));
+  assert.equal(missionProgress({ id: 'm2' }, tx), $(300));
+});
+
+test('Registro real: transacciones anteriores a la conciliación no se duplican', () => {
+  const perfil = { fechaInicial: '2027-01-10', conciliadoEn: '2027-01-10T12:00:00Z' };
+  assert.equal(transactionApplies({ fecha: '2027-01-09' }, perfil), false);
+  assert.equal(transactionApplies({ fecha: '2027-01-10', creado: '2027-01-10T08:00:00Z' }, perfil), false);
+  assert.equal(transactionApplies({ fecha: '2027-01-10', creado: '2027-01-10T13:00:00Z' }, perfil), true);
+  assert.equal(transactionApplies({ fecha: '2027-01-11' }, perfil), true);
+});
+
+test('Refinanciamiento (ejemplo del documento): +$3,200 de costo, libera $3,400, +8 cuotas, no es CERO', () => {
+  const r = compareSubstitution({ actual: { cuota: $(5500), cuotas: 4 }, sustituto: { cuota: $(2100), cuotas: 12 } });
+  assert.equal(r.costoIncremental, $(3200));
+  assert.equal(r.liberacionPorPeriodo, $(3400));
+  assert.equal(r.periodosConLiberacion, 4);
+  assert.equal(r.prolongacionPeriodos, 8);
+  assert.equal(r.declaraCeroInmediato, false);
+});
+
+test('Tabla contractual manual', () => {
+  const d = base({ saldoInicial: $(5000) });
+  d.deudas.push({ id: 'd', alias: 'Tanda', calendario: 'tabla', tabla: [{ fecha: '2027-01-15', monto: $(1000) }, { fecha: '2027-02-15', monto: $(1200) }] });
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.equal(p.cero.fecha, '2027-02-15');
+  assert.equal(p.deudaPendiente, $(2200));
+});
+
+test('Seguridad de importación: rechaza datos malformados', () => {
+  assert.equal(validateDataset(null).ok, false);
+  assert.equal(validateDataset({ app: 'otra' }).ok, false);
+  const bad = emptyDataset();
+  bad.deudas = [{ id: 'x', alias: '<b>', cuota: 1.5 }];
+  assert.equal(validateDataset(bad).ok, false);
+  const good = emptyDataset();
+  assert.equal(validateDataset(good).ok, true);
+});
+
+import { sectionTotals } from '../js/engine.js';
+
+test('Totales por sección: 30 días, promedio mensual y balance', () => {
+  const d = base({ nivelPresupuesto: 'habitual' });
+  d.ingresos.push({ id: 'i1', fuente: 'Sueldo', monto: $(5000), certeza: 'confirmado', rec: { freq: 'quincenal', inicio: '2027-01-15', dia1: 15, dia2: 'fin' } });
+  d.ingresos.push({ id: 'i2', fuente: 'Extra', monto: $(1000), certeza: 'potencial', rec: { freq: 'mensual', inicio: '2027-01-20' } });
+  d.gastos.push({ id: 'g1', nombre: 'Comida', categoria: 'alimentacion', esencial: true, habitual: $(1000), minimo: $(800), rec: { freq: 'semanal', inicio: '2027-01-04' } });
+  d.deudas.push({ id: 'd1', alias: 'Tarjeta', calendario: 'recurrente', cuota: $(2000), rec: { freq: 'mensual', inicio: '2027-01-10', veces: 3 } });
+  const t = sectionTotals(d, '2027-01-01', '30d'); // 1 al 30 de enero
+  assert.equal(t.ingresos.porCerteza.confirmado, $(5000)); // solo el 15 (el 31 queda fuera)
+  assert.equal(t.ingresos.total, $(6000));
+  assert.equal(t.ingresos.base, $(5000)); // conservador: el potencial no entra al balance
+  assert.equal(t.gastos.total, $(4000)); // 4, 11, 18, 25
+  assert.equal(t.gastos.niveles.intensivo, $(3200));
+  assert.equal(t.gastos.ahorroPosible, $(800));
+  assert.equal(t.deudas.total, $(2000));
+  assert.equal(t.deudas.pendienteTotal, $(6000));
+  assert.equal(t.balance.queda, $(5000) - $(4000) - $(2000));
+  const m = sectionTotals(d, '2027-01-01', 'mes'); // 12 meses ÷ 12
+  assert.equal(m.deudas.total, $(500)); // 6,000 / 12
+  assert.equal(m.ingresos.porCerteza.confirmado, $(10000));
+  const todo = sectionTotals(d, '2027-01-01', 'todo');
+  assert.equal(todo.rango.hasta, '2027-03-10');
+  assert.equal(todo.deudas.total, $(6000));
+});
+
+import { withCredits, compareCredit } from '../js/engine.js';
+
+test('Préstamo posible: no entra al plan base; simulado sí entra (dinero + cuotas)', () => {
+  const d = base({ saldoInicial: $(1000) });
+  d.deudas.push({ id: 'd1', alias: 'Tarjeta', calendario: 'recurrente', cuota: $(3000), rec: { freq: 'unica', inicio: '2027-01-10' } });
+  d.creditos = [{ id: 'c1', proveedor: 'Caja Popular', estado: 'oferta', fechaRecepcion: '2027-01-08', montoRecibido: $(5000), cuota: $(1000), rec: { freq: 'mensual', inicio: '2027-02-08', veces: 6 } }];
+  const p0 = project(d, { hoy: '2027-01-01' });
+  assert.equal(p0.primerFaltante.fecha, '2027-01-10'); // sin préstamo hay faltante
+  const p1 = project(withCredits(d, ['c1']), { hoy: '2027-01-01' });
+  assert.equal(p1.dias.find((x) => x.fecha === '2027-01-10').faltante, 0); // con préstamo se cubre ese día
+  assert.equal(p1.cero.fechaContractual, '2027-07-08'); // pero termina de pagar en julio
+  assert.equal(d.deudas.length, 1); // los datos originales no se tocan
+  const c = compareCredit(d, 'c1', { hoy: '2027-01-01' });
+  assert.equal(c.costoPrestamo, $(1000)); // 6,000 de cuotas − 5,000 recibidos
+  assert.ok(c.avisos.some((a) => a.includes('No está aprobado')));
+});
+
+test('Préstamo que sustituye deuda: ejemplo del documento cuesta $3,200 más', () => {
+  const d = base({ saldoInicial: $(30000) });
+  d.deudas.push({ id: 'old', alias: 'Crédito actual', calendario: 'recurrente', cuota: $(5500), rec: { freq: 'mensual', inicio: '2027-01-15', veces: 4 } });
+  d.creditos = [{ id: 'n', proveedor: 'Banco Nuevo', estado: 'aprobado', fechaRecepcion: '2027-01-10', montoRecibido: $(20000), cuota: $(2100), liquidacion: $(20000), sustituyeId: 'old', rec: { freq: 'mensual', inicio: '2027-02-10', veces: 12 } }];
+  const c = compareCredit(d, 'n', { hoy: '2027-01-01' });
+  assert.equal(c.evitadas, $(22000));
+  assert.equal(c.costoIncremental, $(3200));
+  assert.equal(c.sin.fechaTermino, '2027-04-15');
+  assert.equal(c.con.fechaTermino, '2028-01-10'); // se alarga
+  const p = project(withCredits(d, ['n']), { hoy: '2027-01-01' });
+  assert.equal(p.dias.find((x) => x.fecha === '2027-01-15').eventos.length, 0); // ya no hay cuota vieja
+});
+
+test('Totales con préstamo simulado: el dinero prestado aparece aparte, no como ingreso', () => {
+  const d = base();
+  d.creditos = [{ id: 'c1', proveedor: 'Caja', estado: 'oferta', fechaRecepcion: '2027-01-08', montoRecibido: $(5000), cuota: $(1000), rec: { freq: 'mensual', inicio: '2027-01-20', veces: 2 } }];
+  const t = sectionTotals(withCredits(d, ['c1']), '2027-01-01', '30d');
+  assert.equal(t.ingresos.total, 0);
+  assert.equal(t.balance.prestamos, $(5000));
+  assert.equal(t.deudas.total, $(1000));
+  assert.equal(t.balance.queda, $(4000));
+});
+
+import { monthlyCuts, milestones } from '../js/engine.js';
+
+test('Proyección continúa después de la última cuota y cortes mensuales cuadran', () => {
+  const d = base({ saldoInicial: $(1000) });
+  d.ingresos.push({ id: 'i', fuente: 'Semanal', monto: $(1000), certeza: 'confirmado', rec: { freq: 'semanal', inicio: '2027-01-02' } });
+  d.gastos.push({ id: 'g', nombre: 'Vida', esencial: true, habitual: $(2500), minimo: $(2500), rec: { freq: 'mensual', inicio: '2027-01-01' } });
+  d.deudas.push({ id: 'r', alias: 'Reinas 1', calendario: 'recurrente', cuota: $(800), rec: { freq: 'semanal', inicio: '2027-01-04', veces: 15 } });
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.ok(p.horizonte.hasta >= '2027-10-12'); // 6 meses después de la última cuota (12 abr)
+  const ms = monthlyCuts(p);
+  for (const m of ms) assert.equal(m.inicio + m.ingresos + m.prestamos + m.otrosMas - m.vida - m.deudas - m.otrosMenos, m.cierre);
+  for (let i = 1; i < ms.length; i++) assert.equal(ms[i].inicio, ms[i - 1].cierre);
+  const h = milestones(d, p);
+  assert.equal(h.ultimaCuota, '2027-04-12'); // 15 semanas desde el 4 de enero
+  assert.equal(h.saldoUltimaCuota, p.dias.find((x) => x.fecha === '2027-04-12').cierre);
+  assert.ok(h.ritmoDespues > 0); // al terminar la deuda el saldo crece
+});
+
+import { freedomReport } from '../js/engine.js';
+
+test('Informe de libertad: deuda cero, saldo positivo y puente necesario', () => {
+  const d = base({ saldoInicial: 0 });
+  d.ingresos.push({ id: 'i', fuente: 'Semanal', monto: $(1000), certeza: 'confirmado', rec: { freq: 'semanal', inicio: '2027-01-08' } });
+  d.deudas.push({ id: 'a', alias: 'Grande', calendario: 'recurrente', cuota: $(3000), rec: { freq: 'unica', inicio: '2027-01-02' } });
+  d.deudas.push({ id: 'b', alias: 'Chica', calendario: 'recurrente', cuota: $(500), rec: { freq: 'semanal', inicio: '2027-01-09', veces: 4 } });
+  const p = project(d, { hoy: '2027-01-01' });
+  const r = freedomReport(d, p);
+  assert.equal(r.deudaCero, '2027-01-30');
+  assert.equal(r.puenteDesde, '2027-01-02');
+  assert.equal(r.puente, $(3000));
+  assert.equal(r.condicionada, true);
+  // saldo: −3000; +1000 (8) → −2000; −500 (9); +1000 (15) → −1500; −500 (16) → −2000; +1000 (22) → −1000; −500 (23) → −1500; +1000 (29) → −500; −500 (30) → −1000; +1000 (5 feb) → 0
+  // El 5 feb el saldo llega a 0 al cierre, pero el ingreso se cuenta después de las salidas: positivo estable desde el 6.
+  assert.equal(r.saldoPositivoDesde, '2027-02-06');
+  assert.equal(r.libertad, '2027-02-06');
+  assert.equal(p.cero.fecha, null); // la fecha "viable" estricta sigue sin inventarse
+});
+
+import { goalSchedule } from '../js/engine.js';
+
+test('Metas de compra: fecha en que puedes comprar de contado, en orden de prioridad', () => {
+  const d = base({ saldoInicial: 0 });
+  d.ingresos.push({ id: 'i', fuente: 'Semanal', monto: $(1000), certeza: 'confirmado', rec: { freq: 'semanal', inicio: '2027-01-01' } });
+  d.metas = [{ id: 'm1', nombre: 'Vehículo', monto: $(3000) }, { id: 'm2', nombre: 'Laptop', monto: $(1000), fechaDeseada: '2027-01-10' }];
+  const g = goalSchedule(d, { hoy: '2027-01-01' });
+  assert.equal(g.metas[0].fecha, '2027-01-16'); // tras el ingreso del 15 ya tienes 3,000 y nunca bajas de ahí
+  assert.equal(g.metas[0].saldoDespues, 0);
+  assert.equal(g.metas[1].fecha, '2027-01-23'); // la segunda se calcula después de comprar la primera
+  assert.equal(g.metas[1].alcanzaParaDeseada, false);
+  assert.equal(g.metas[1].faltaParaDeseada, $(1000));
+});
+
+test('Metas: respeta faltantes futuros (no te deja comprar si después te faltaría para un pago)', () => {
+  const d = base({ saldoInicial: $(5000) });
+  d.deudas.push({ id: 'x', alias: 'Pago grande', calendario: 'recurrente', cuota: $(4000), rec: { freq: 'unica', inicio: '2027-01-20' } });
+  d.ingresos.push({ id: 'i', fuente: 'Mensual', monto: $(3000), certeza: 'confirmado', rec: { freq: 'mensual', inicio: '2027-02-01' } });
+  d.metas = [{ id: 'm', nombre: 'Moto', monto: $(2000) }];
+  const g = goalSchedule(d, { hoy: '2027-01-01' });
+  assert.equal(g.metas[0].fecha, '2027-02-02'); // hoy tienes 5,000 pero el 20 pagas 4,000: hasta el ingreso de febrero
+});
+
+import { withGoals } from '../js/engine.js';
+
+test('Meta programada: la compra se descuenta en su fecha y aparece en el corte del mes', () => {
+  const d = base({ saldoInicial: 0 });
+  d.ingresos.push({ id: 'i', fuente: 'Semanal', monto: $(1000), certeza: 'confirmado', rec: { freq: 'semanal', inicio: '2027-01-01' } });
+  d.metas = [{ id: 'm1', nombre: 'Vehículo', monto: $(3000), programada: true }];
+  const sch = goalSchedule(d, { hoy: '2027-01-01' });
+  const p = project(withGoals(d, sch), { hoy: '2027-01-01' });
+  assert.equal(p.faltanteMaximo, 0); // comprar en esa fecha no genera faltantes
+  const ene = monthlyCuts(p)[0];
+  assert.equal(ene.compras, $(3000));
+  assert.equal(ene.cierre, ene.inicio + ene.ingresos - ene.compras);
+});
+
+import { revolvingSchedule, pendingPayments, debtEndDate } from '../js/engine.js';
+
+test('Frecuencia anual (aguinaldo, predial), trimestral y semestral', () => {
+  assert.deepEqual(expandRecurrence({ freq: 'anual', inicio: '2026-12-20' }, '2026-01-01', '2029-01-01'), ['2026-12-20', '2027-12-20', '2028-12-20']);
+  assert.deepEqual(expandRecurrence({ freq: 'anual', inicio: '2028-02-29', veces: 2 }, '2028-01-01', '2030-12-31'), ['2028-02-29', '2029-02-28']);
+  assert.deepEqual(expandRecurrence({ freq: 'trimestral', inicio: '2027-01-31', veces: 3 }, '2027-01-01', '2027-12-31'), ['2027-01-31', '2027-04-30', '2027-07-31']);
+  assert.deepEqual(expandRecurrence({ freq: 'semestral', inicio: '2027-03-15' }, '2027-01-01', '2028-06-30'), ['2027-03-15', '2027-09-15', '2028-03-15']);
+});
+
+test('Tarjeta revolvente: intereses con IVA, fecha real de fin y pago que no alcanza', () => {
+  const t = { id: 't', alias: 'Tarjeta', calendario: 'revolvente', saldoCapital: $(10000), tasaAnual: 60, cuota: $(1000), rec: { freq: 'mensual', inicio: '2027-01-10' } };
+  const r = revolvingSchedule(t);
+  assert.equal(r.pagos[0].interes, 58000); // 10,000 × 5% × 1.16 = 580
+  assert.equal(r.termina, true);
+  const total = r.pagos.reduce((a, p) => a + p.monto, 0);
+  assert.equal(total, $(10000) + r.interesTotal); // pagas el saldo más los intereses
+  assert.ok(r.pagos.length > 10); // más de 10 meses por los intereses
+  assert.equal(debtEndDate(t), r.pagos.at(-1).fecha);
+  const corta = { ...t, cuota: $(500) }; // interés 580 > pago 500
+  assert.equal(revolvingSchedule(corta).termina, false);
+  const d = base({ saldoInicial: $(50000) }); d.deudas.push(corta);
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.equal(p.cero.estado, 'incompleta');
+  assert.ok(p.advertencias.some((a) => a.includes('intereses')));
+});
+
+test('Pago real por cuota: reemplaza la cuota programada y deja de pedir confirmación', () => {
+  const d = base({ saldoInicial: $(5000) });
+  d.deudas.push({ id: 'x', alias: 'Préstamo', calendario: 'recurrente', cuota: $(1000), rec: { freq: 'semanal', inicio: '2027-01-03', veces: 3 } });
+  assert.equal(pendingPayments(d, '2027-01-11').length, 2); // 3 y 10 de enero
+  d.transacciones.push({ id: 't1', tipo: 'pago_deuda', debtId: 'x', fechaProgramada: '2027-01-03', fecha: '2027-01-04', monto: $(1200), creado: '2027-01-04T10:00:00Z', nota: 'Préstamo' });
+  assert.equal(pendingPayments(d, '2027-01-11').length, 1);
+  const p = project(d, { hoy: '2027-01-01' });
+  assert.equal(p.dias.find((x) => x.fecha === '2027-01-03').salidas, 0); // la cuota programada ya no está
+  assert.equal(p.dias.find((x) => x.fecha === '2027-01-04').salidas, -$(1200)); // está el pago real (pagaste más)
+});
+
+test('Meta programada conserva su fecha y avisa si deja de alcanzar', () => {
+  const d = base({ saldoInicial: $(5000) });
+  d.metas = [{ id: 'm', nombre: 'Laptop', monto: $(4000), programada: true, fechaProgramada: '2027-01-05' }];
+  let g = goalSchedule(d, { hoy: '2027-01-01' });
+  assert.equal(g.metas[0].fecha, '2027-01-05');
+  assert.equal(g.metas[0].sigueAlcanzando, true);
+  d.gastos.push({ id: 'g', nombre: 'Reparación', esencial: true, habitual: $(2000), minimo: $(2000), rec: { freq: 'unica', inicio: '2027-01-08' } });
+  g = goalSchedule(d, { hoy: '2027-01-01' });
+  assert.equal(g.metas[0].fecha, '2027-01-05'); // no se mueve sola
+  assert.equal(g.metas[0].sigueAlcanzando, false); // pero avisa
+});
+
+import { paymentAlerts, alertSummary } from '../js/engine.js';
+import { buildICS, googleCalendarLink, whatsappText } from '../js/ics.js';
+
+test('Alertas de pago: vencido con recargo, hoy, pronto según anticipación y sin fondos', () => {
+  const d = base({ saldoInicial: $(1000) });
+  d.deudas.push({ id: 'a', alias: 'Tarjeta', calendario: 'recurrente', cuota: $(800), recargo: $(350), rec: { freq: 'semanal', inicio: '2027-01-03', veces: 6 } });
+  const hoy = '2027-01-10';
+  const p = project(d, { hoy });
+  const al = paymentAlerts(d, p, { hoy, anticipacion: 7, horizonteDias: 20 });
+  assert.equal(al[0].nivel, 'vencido'); assert.equal(al[0].fecha, '2027-01-03'); assert.equal(al[0].recargo, $(350));
+  assert.equal(al[1].nivel, 'hoy');
+  assert.equal(al[2].nivel, 'pronto'); assert.equal(al[2].fecha, '2027-01-17'); assert.equal(al[2].dias, 7);
+  assert.equal(al[3].nivel, 'proximo');
+  assert.equal(al[2].alcanza, false); // con $1,000 no alcanzan tantas cuotas de $800
+  const s = alertSummary(al);
+  assert.equal(s.vencidos, 1); assert.equal(s.hoy, 1); assert.equal(s.recargoEnRiesgo, $(350));
+  d.transacciones.push({ id: 't', tipo: 'pago_deuda', debtId: 'a', fechaProgramada: '2027-01-03', fecha: '2027-01-03', monto: $(800), creado: 'x' });
+  assert.equal(alertSummary(paymentAlerts(d, project(d, { hoy }), { hoy, anticipacion: 7 })).vencidos, 0); // confirmado: ya no avisa
+});
+
+test('Calendario .ics con aviso N días antes y enlaces', () => {
+  const ics = buildICS([{ debtId: 'a', alias: 'Tarjeta, Oro', fecha: '2027-01-31', monto: $(1800), recargo: $(300) }], { anticipacion: 3 });
+  assert.ok(ics.includes('DTSTART;VALUE=DATE:20270131'));
+  assert.ok(ics.includes('DTEND;VALUE=DATE:20270201'));
+  assert.ok(ics.includes('TRIGGER:-P3D'));
+  assert.ok(ics.includes('Tarjeta\\, Oro'));
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR') && ics.trim().endsWith('END:VCALENDAR'));
+  assert.ok(googleCalendarLink({ alias: 'Tarjeta', fecha: '2027-12-31', monto: $(100) }).includes('dates=20271231%2F20280101'));
+  assert.ok(whatsappText([{ alias: 'Tarjeta', fecha: '2027-01-31', monto: $(1800), nivel: 'pronto' }], (f) => f).includes('Total'));
+});
+
+import { monthCalendar, installmentInfo } from '../js/engine.js';
+
+test('Almanaque: semanas de domingo a sábado, estados de pago y resumen del mes', () => {
+  const d = base({ saldoInicial: $(3000) });
+  d.perfil.fechaInicial = '2027-02-01';
+  d.deudas.push({ id: 'a', alias: 'Tarjeta', calendario: 'recurrente', cuota: $(1000), recargo: $(300), rec: { freq: 'semanal', inicio: '2027-02-03', veces: 4 } });
+  d.ingresos.push({ id: 'i', fuente: 'Sueldo', monto: $(5000), certeza: 'confirmado', rec: { freq: 'quincenal', inicio: '2027-02-15', dia1: 15, dia2: 'fin' } });
+  d.transacciones.push({ id: 't', tipo: 'pago_deuda', debtId: 'a', fechaProgramada: '2027-02-03', fecha: '2027-02-03', monto: $(1000), creado: 'z' });
+  const hoy = '2027-02-17';
+  const cal = monthCalendar(d, project(d, { hoy }), '2027-02', hoy);
+  assert.equal(cal.semanas[0].findIndex((x) => x), 1); // 1 feb 2027 es lunes
+  assert.equal(cal.semanas.flat().filter(Boolean).length, 28);
+  const est = Object.fromEntries(cal.pagos.map((p) => [p.fecha, p.estado]));
+  assert.deepEqual(est, { '2027-02-03': 'pagado', '2027-02-10': 'vencido', '2027-02-17': 'hoy', '2027-02-24': 'pendiente' });
+  assert.equal(cal.resumen.total, $(4000));
+  assert.equal(cal.resumen.pagado, $(1000));
+  assert.equal(cal.resumen.vencido, $(1000));
+  assert.equal(cal.resumen.pendiente, $(2000));
+  assert.equal(cal.resumen.ingresos, $(10000)); // 15 y 28 de febrero
+  const info = installmentInfo(d.deudas[0], '2027-02-17');
+  assert.equal(info.numero, 3); assert.equal(info.total, 4);
+  assert.equal(info.restanteDespues, $(1000)); assert.equal(info.siguiente.fecha, '2027-02-24');
+  assert.equal(installmentInfo(d.deudas[0], '2027-02-24').esUltima, true);
+});
+
+test('consultaFecha: pagos hasta la fecha y saldo de ese día cuadran con la proyección', async () => {
+  const { buildDemo } = await import('../js/demo.js');
+  const E2 = await import('../js/engine.js');
+  const d = buildDemo('2026-12-04');
+  const hoy = '2026-12-04', fecha = '2026-12-15';
+  const r = E2.consultaFecha(d, { hoy, fecha, escenario: d.perfil.escenario });
+  assert.equal(r.ok, true);
+  const p = E2.project(d, { hoy, escenario: d.perfil.escenario, hastaMin: fecha });
+  assert.equal(r.saldoFinal, p.dias.find((x) => x.fecha === fecha).cierre);
+  assert.equal(r.saldoInicio + r.totalIngresos - r.totalSalidas, r.saldoFinal);
+  assert.equal(r.totalPagosDeuda, r.pagos.reduce((a, e) => a - e.monto, 0));
+  assert.equal(r.disponibleFinal, r.saldoFinal - r.reserva);
+  assert.equal(E2.consultaFecha(d, { hoy, fecha: '2026-12-01' }).ok, false);
+  const lejos = E2.consultaFecha(d, { hoy, fecha: '2029-06-30', escenario: d.perfil.escenario });
+  assert.equal(lejos.ok, true);
+});
