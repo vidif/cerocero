@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { crearServidor } from './gas_mock.mjs';
+
+const nuevo = () => crearServidor().llamar;
+
+test('registro, entrada y rol de administrador', () => {
+  const api = nuevo();
+  const r = api({ accion: 'registrar', usuario: 'cesarsalazar', correo: 'c@x.com', nombre: 'César', clave: 'secreta123', aceptoPrivacidad: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.rol, 'admin');
+  const r2 = api({ accion: 'registrar', usuario: 'laura', correo: 'l@x.com', nombre: 'Laura', clave: 'secreta123', aceptoPrivacidad: true });
+  assert.equal(r2.rol, 'usuario');
+  assert.equal(api({ accion: 'registrar', usuario: 'laura', correo: 'otra@x.com', clave: 'secreta123', aceptoPrivacidad: true }).ok, false);
+  assert.equal(api({ accion: 'registrar', usuario: 'pepe', correo: 'p@x.com', clave: 'corta', aceptoPrivacidad: true }).ok, false);
+  assert.equal(api({ accion: 'registrar', usuario: 'pepe', correo: 'p@x.com', clave: 'secreta123' }).ok, false, 'sin aviso de privacidad');
+  assert.equal(api({ accion: 'entrar', usuario: 'laura', clave: 'mala' }).ok, false);
+  const e = api({ accion: 'entrar', usuario: 'L@X.com', clave: 'secreta123' });
+  assert.equal(e.ok, true, 'entra también con correo');
+  assert.equal(api({ accion: 'yo', token: e.token }).usuario, 'laura');
+});
+
+test('la contraseña no se guarda en texto', () => {
+  const { llamar, hojas } = crearServidor();
+  llamar({ accion: 'registrar', usuario: 'laura', correo: 'l@x.com', clave: 'secreta123', aceptoPrivacidad: true });
+  const plano = JSON.stringify(hojas.get('Usuarios').filas);
+  assert.equal(plano.includes('secreta123'), false);
+});
+
+test('guardar y cargar datos grandes (se parten en trozos) y detectar conflicto', () => {
+  const api = nuevo();
+  const { token } = api({ accion: 'registrar', usuario: 'laura', correo: 'l@x.com', clave: 'secreta123', aceptoPrivacidad: true });
+  assert.equal(api({ accion: 'cargar', token }).datos, null);
+  const datos = { perfil: { nombre: 'Laura' }, notas: 'x'.repeat(120000) };
+  const g = api({ accion: 'guardar', token, datos, resumen: { deudas: 2 } });
+  assert.equal(g.ok, true);
+  const c = api({ accion: 'cargar', token });
+  assert.deepEqual(c.datos, datos);
+  // Otro dispositivo guarda con una base vieja → conflicto
+  const g2 = api({ accion: 'guardar', token, datos: { a: 1 }, base: '2000-01-01T00:00:00.000Z' });
+  assert.equal(g2.conflicto, true);
+  assert.equal(api({ accion: 'guardar', token, datos: { a: 1 }, base: '2000-01-01T00:00:00.000Z', forzar: true }).ok, true);
+  assert.deepEqual(api({ accion: 'cargar', token }).datos, { a: 1 });
+});
+
+test('panel de administración: lista, ver datos, suspender, clave temporal y eliminar', () => {
+  const api = nuevo();
+  const admin = api({ accion: 'registrar', usuario: 'cesarsalazar', correo: 'c@x.com', clave: 'secreta123', aceptoPrivacidad: true }).token;
+  const laura = api({ accion: 'registrar', usuario: 'laura', correo: 'l@x.com', clave: 'secreta123', aceptoPrivacidad: true }).token;
+  api({ accion: 'guardar', token: laura, datos: { perfil: { nombre: 'Laura' } }, resumen: { totalDeuda: 500000 } });
+  assert.equal(api({ accion: 'admin.usuarios', token: laura }).ok, false, 'un usuario normal no entra al panel');
+  const lista = api({ accion: 'admin.usuarios', token: admin });
+  assert.equal(lista.usuarios.length, 2);
+  assert.equal(lista.usuarios.find((u) => u.usuario === 'laura').resumen.totalDeuda, 500000);
+  assert.equal(JSON.stringify(lista).includes('huella'), false, 'no expone huellas');
+  assert.deepEqual(api({ accion: 'admin.datos', token: admin, usuario: 'laura' }).datos, { perfil: { nombre: 'Laura' } });
+  assert.equal(api({ accion: 'admin.estado', token: admin, usuario: 'laura', estado: 'suspendido' }).ok, true);
+  const s = api({ accion: 'cargar', token: laura });
+  assert.equal(s.ok, false); assert.equal(s.codigo, 'sesion');
+  assert.equal(api({ accion: 'entrar', usuario: 'laura', clave: 'secreta123' }).ok, false);
+  api({ accion: 'admin.estado', token: admin, usuario: 'laura', estado: 'activo' });
+  const t = api({ accion: 'admin.clave', token: admin, usuario: 'laura' }).temporal;
+  assert.equal(api({ accion: 'entrar', usuario: 'laura', clave: t }).ok, true);
+  assert.equal(api({ accion: 'admin.estado', token: admin, usuario: 'cesarsalazar', estado: 'suspendido' }).ok, false);
+  assert.equal(api({ accion: 'admin.eliminar', token: admin, usuario: 'laura' }).ok, true);
+  assert.equal(api({ accion: 'admin.usuarios', token: admin }).usuarios.length, 1);
+  assert.ok(api({ accion: 'admin.bitacora', token: admin }).eventos.length > 3);
+});
+
+test('bloqueo tras 5 intentos fallidos y cambio de contraseña', () => {
+  const api = nuevo();
+  const { token } = api({ accion: 'registrar', usuario: 'laura', correo: 'l@x.com', clave: 'secreta123', aceptoPrivacidad: true });
+  for (let i = 0; i < 5; i++) api({ accion: 'entrar', usuario: 'laura', clave: 'mala' });
+  const r = api({ accion: 'entrar', usuario: 'laura', clave: 'secreta123' });
+  assert.equal(r.ok, false); assert.match(r.error, /15 minutos/);
+  assert.equal(api({ accion: 'cambiarClave', token, actual: 'mala', nueva: 'nuevaclave1' }).ok, false);
+  assert.equal(api({ accion: 'cambiarClave', token, actual: 'secreta123', nueva: 'nuevaclave1' }).ok, true);
+  assert.equal(api({ accion: 'salir', token }).ok, true);
+  assert.equal(api({ accion: 'yo', token }).ok, false);
+});

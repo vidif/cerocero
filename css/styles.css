@@ -744,3 +744,23 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
 .cut-d > :last-child { margin-bottom: 1rem; }
 .vista-sencilla .cuts { gap: .5rem; }
 .vista-sencilla .cut-d { margin-bottom: .5rem; }
+
+/* ===== v0.4 · Cuentas en línea y administración ===== */
+.cuenta .card { max-width: 440px; margin: 0 auto; }
+.cuenta-seg { display: flex; margin-bottom: 1rem; }
+.cuenta-seg button { flex: 1; min-height: 44px; }
+.cuenta .help { display: block; }
+.center { text-align: center; margin-top: 1rem; }
+.row-wrap { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.nube { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 99px; }
+.nube-i { width: 10px; height: 10px; border-radius: 99px; background: var(--pos-t, #1a8a5a); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pos-t, #1a8a5a) 18%, transparent); }
+.nube.guardando .nube-i { background: var(--pri); animation: latido 1s ease-in-out infinite; }
+.nube.pendiente .nube-i { background: #d99a1e; box-shadow: 0 0 0 4px rgba(217, 154, 30, .2); }
+.nube.error .nube-i { background: var(--alr); box-shadow: 0 0 0 4px rgba(200, 60, 40, .2); }
+@keyframes latido { 50% { opacity: .35; } }
+.admin-tools { display: grid; gap: .6rem; margin-bottom: .8rem; }
+.admin-tools input[type=search] { min-height: 44px; width: 100%; }
+.muted-row { opacity: .6; }
+.admin-log li { border-bottom: 1px solid var(--borde); padding: .45rem 0; gap: .6rem; }
+.admin-acciones { margin-top: 1rem; }
+.cuenta-card .row-wrap .btn { min-height: 44px; }

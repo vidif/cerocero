@@ -11,7 +11,7 @@ async def main():
         page.on('pageerror', lambda e: errs.append(str(e)))
         page.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
         await page.goto(B); await page.wait_for_timeout(400)
-        await page.check('#consent'); await page.click('[data-act=onb-demo]'); await page.wait_for_timeout(400)
+        await page.click('[data-act=cuenta-demo]'); await page.wait_for_timeout(300); await page.check('#consent'); await page.click('[data-act=onb-demo]'); await page.wait_for_timeout(400)
         # temas
         for t in ['elegante','vibrante']:
             await page.goto(B+'#perfil'); await page.wait_for_timeout(200)
@@ -68,7 +68,7 @@ async def main():
         await mp.goto(B); await mp.wait_for_timeout(300)
         await mp.evaluate("localStorage.setItem('cero.tema','vibrante')")
         await mp.reload(); await mp.wait_for_timeout(300)
-        await mp.check('#consent'); await mp.click('[data-act=onb-demo]'); await mp.wait_for_timeout(400)
+        await mp.click('[data-act=cuenta-demo]'); await mp.wait_for_timeout(300); await mp.check('#consent'); await mp.click('[data-act=onb-demo]'); await mp.wait_for_timeout(400)
         await mp.screenshot(path='/tmp/t_vib_m.png')
         print('ERRS', errs)
         await b.close()

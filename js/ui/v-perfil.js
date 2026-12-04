@@ -3,16 +3,19 @@
  */
 import {
   E, S, store, state, views, actions, ui, esc, money, fdate, icon, pageHead, field, rMoney, rText, rDate, rInt,
-  showErrs, ask, notify, showExport, commit, recompute, nowISO, guardarPref, keepScroll, openSheet, openDialog, closeDialog, SECCIONES, seg,
+  showErrs, ask, notify, showExport, commit, recompute, nowISO, guardarPref, keepScroll, openSheet, openDialog, closeDialog, SECCIONES, seg, tabsDe,
 } from './core.js';
 import { TEMAS, aplicarTema, iniciales } from './shell.js';
 import { buildDemo } from '../demo.js';
+import * as nube from '../nube.js';
+import { tarjetaCuenta } from './v-cuenta.js';
 
 export const forms = {};
 
 /* ------------------------------ Bienvenida ------------------------------ */
 
 export function onboarding() {
+  if (state.onboarding === 'cargando') return `<div class="onb"><div class="onb-hero"><span class="logo big">0</span><h1>CERO</h1><p class="lead">${state.errorCarga ? esc(state.errorCarga) : 'Cargando tu cuenta…'}</p></div>${state.errorCarga ? '<p class="center"><button class="btn primary" data-act="reintentar-carga">Reintentar</button> <button class="btn ghost" data-act="salir">Cerrar sesión</button></p>' : ''}</div>`;
   if (state.onboarding === 'bienvenida') {
     return `<div class="onb">
       <div class="onb-hero"><span class="logo big">0</span><h1>CERO</h1><p class="lead">Tu libertad tiene una fecha.</p></div>
@@ -21,7 +24,7 @@ export function onboarding() {
         <ul class="ticks">
           <li>No es una financiera ni presta dinero.</li>
           <li>No garantiza resultados ni sustituye asesoría financiera o legal.</li>
-          <li>Tus datos se guardan <strong>solo en este dispositivo</strong>. No te pediremos claves bancarias.</li>
+          <li>${nube.activa() ? 'Con tu cuenta, tus datos se guardan en línea y los ves desde cualquier dispositivo.' : 'Tus datos se guardan <strong>solo en este dispositivo</strong>.'} No te pediremos claves bancarias.</li>
         </ul>
         <label class="check"><input type="checkbox" id="consent"> Entiendo y acepto usar CERO como herramienta de planeación.</label>
         <div class="stack">
@@ -64,6 +67,8 @@ views.perfil = () => {
   const d = state.data;
   return `
     ${pageHead({ crumb: 'Perfil', title: 'Perfil y ajustes', sub: 'Tu información, cómo se ve CERO y tus datos.' })}
+    ${tabsDe('perfil')}
+    ${tarjetaCuenta()}
     <section class="card profile-card">
       <span class="avatar lg">${esc(iniciales(p.nombre))}</span>
       <div><h2>${esc(p.nombre || 'Sin nombre')}</h2><p class="muted small">${state.modo === 'demo' ? 'Ejemplo ficticio' : 'Mis datos'} · saldo de ${money(p.saldoInicial)} al ${fdate(p.fechaInicial)}</p></div>
@@ -121,6 +126,7 @@ views.perfil = () => {
 actions['set-tema'] = (b) => keepScroll(() => { state.tema = b.dataset.v; guardarPref('cero.tema', state.tema); aplicarTema(state.tema); ui.render(); });
 
 function entrar(modo) {
+  if (modo === 'real' && nube.activa() && !state.cuenta) { state.onboarding = 'cuenta'; ui.render(); return; }
   state.modo = modo; store.setModo(modo);
   state.data = store.load(modo);
   if (!state.data) { state.data = modo === 'demo' ? buildDemo(state.hoy) : store.fresh(); if (modo === 'demo') store.save('demo', state.data); }
@@ -128,6 +134,7 @@ function entrar(modo) {
   state.cambio = null; recompute(); location.hash = '#inicio'; ui.render();
 }
 function onb(modo) {
+  if (modo === 'real' && nube.activa() && !state.cuenta) { state.onboarding = 'cuenta'; ui.render(); return; }
   if (!document.getElementById('consent').checked) { document.getElementById('consent-err').hidden = false; return; }
   state.modo = modo; store.setModo(modo);
   state.data = store.load(modo) || (modo === 'demo' ? buildDemo(state.hoy) : store.fresh());
@@ -178,7 +185,8 @@ actions.borrar = async () => {
   if (!await ask(`¿Borrar todos los datos del modo ${state.modo === 'demo' ? 'ejemplo' : 'REAL'}? ${state.modo === 'real' ? 'Se guarda un respaldo automático.' : ''}`, { ok: 'Borrar', peligro: true })) return;
   store.wipe(state.modo);
   state.data = state.modo === 'demo' ? buildDemo(state.hoy) : store.fresh();
-  if (state.modo === 'real') state.onboarding = 'bienvenida'; else store.save('demo', state.data);
+  if (state.modo === 'real' && state.cuenta) { state.data.consentimiento = { aceptado: true, fecha: nowISO(), version: 'cuenta-1' }; store.save('real', state.data); state.onboarding = 'inicio'; }
+  else if (state.modo === 'real') state.onboarding = 'bienvenida'; else store.save('demo', state.data);
   recompute(); ui.render();
 };
 

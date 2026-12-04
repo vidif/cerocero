@@ -7,6 +7,23 @@
 import { emptyDataset, migrate, validateDataset } from './schema.js';
 
 const KEYS = { real: 'cero.datos.real.v1', demo: 'cero.datos.demo.v1', modo: 'cero.modo', backup: 'cero.datos.real.respaldo' };
+const LEGADO = KEYS.real;
+let alGuardar = null;
+
+/** Con cuenta en línea, cada usuario guarda su copia local en su propia clave (no se mezclan en un mismo teléfono). */
+export function setCuenta(usuario) {
+  KEYS.real = usuario ? `cero.datos.u.${usuario}.v1` : LEGADO;
+  KEYS.backup = usuario ? `cero.datos.u.${usuario}.respaldo` : 'cero.datos.real.respaldo';
+}
+/** Datos reales guardados en este dispositivo antes de tener cuenta. */
+export function datosSinCuenta() {
+  const raw = safeGet(LEGADO);
+  if (!raw) return null;
+  try { return migrate(JSON.parse(raw)); } catch { return null; }
+}
+export function olvidarSinCuenta() { safeDel(LEGADO); }
+/** Se llama después de cada guardado de datos reales (la nube lo usa para sincronizar). */
+export function setAlGuardar(fn) { alGuardar = fn; }
 
 function safeGet(k) {
   try { return localStorage.getItem(k); } catch { return null; }
@@ -35,9 +52,11 @@ export function load(modo) {
   }
 }
 
-export function save(modo, data) {
+export function save(modo, data, { soloLocal = false } = {}) {
   data.modo = modo;
-  return safeSet(KEYS[modo], JSON.stringify(data));
+  const ok = safeSet(KEYS[modo], JSON.stringify(data));
+  if (modo === 'real' && !soloLocal && alGuardar) alGuardar();
+  return ok;
 }
 
 export function audit(data, accion, detalle = {}) {

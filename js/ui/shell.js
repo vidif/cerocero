@@ -65,6 +65,7 @@ export function shell(route, content) {
       <header class="topbar">
         <a class="brand sm" href="#inicio" aria-label="CERO, inicio"><span class="logo">0</span><span class="brand-t">CERO</span></a>
         <div class="tb-info"><span class="vista-seg">${seg('vista', state.vista, [['sencilla', 'Sencilla'], ['detallada', 'Detallada']], 'aria-label="Tipo de vista"')}</span></div>
+        ${state.cuenta ? '<span id="nube-estado" class="nube ok" role="status"><span class="nube-i" aria-hidden="true"></span><span class="nube-t sr-only">Guardado en tu cuenta</span></span>' : ''}
         <a class="bell ${urgentes ? 'has' : ''}" href="#alertas" aria-label="Pagos${urgentes ? `: ${urgentes} urgentes` : ''}">${icon('bell', 22)}${urgentes ? `<span class="badge-n">${urgentes > 9 ? '9+' : urgentes}</span>` : ''}</a>
         <a class="avatar sm" href="#perfil" aria-label="Perfil y ajustes">${esc(iniciales(state.data?.perfil?.nombre))}</a>
       </header>

@@ -5,6 +5,9 @@
 import { state, views, actions, ui, recompute, store, E, aplicarVista, closeDialog } from './ui/core.js';
 import { shell, aplicarTema } from './ui/shell.js';
 import { onboarding, forms, importar, tour, tourPendiente } from './ui/v-perfil.js';
+import * as nube from './nube.js';
+import { pantallaCuenta, prepararSesion, bajarDeNube, formsCuenta } from './ui/v-cuenta.js';
+Object.assign(forms, formsCuenta);
 import { buildDemo, DEMO_VERSION } from './demo.js';
 import './ui/v-inicio.js';
 import './ui/v-dinero.js';
@@ -15,7 +18,7 @@ import { formConsulta } from './ui/v-consulta.js';
 forms.consulta = formConsulta;
 import { revisarAvisos } from './ui/v-alertas.js';
 
-const RUTAS = ['inicio', 'consulta', 'alertas', 'informe', 'ingresos', 'vida', 'deudas', 'prestamos', 'calendario', 'agenda', 'metas', 'misiones', 'perfil'];
+const RUTAS = ['admin', 'inicio', 'consulta', 'alertas', 'informe', 'ingresos', 'vida', 'deudas', 'prestamos', 'calendario', 'agenda', 'metas', 'misiones', 'perfil'];
 const ALIAS = { fecha: 'consulta', gastos: 'vida', ajustes: 'perfil', creditos: 'prestamos', avisos: 'alertas', recordatorios: 'alertas', almanaque: 'calendario' };
 
 function route() {
@@ -27,12 +30,14 @@ function route() {
 let ultimaRuta = null;
 ui.render = () => {
   const app = document.getElementById('app');
+  if (state.onboarding === 'cuenta') { app.innerHTML = pantallaCuenta(); return; }
   if (state.onboarding) { app.innerHTML = onboarding(); return; }
   const r = route();
   app.innerHTML = shell(r, views[r]());
+  nube.pintarEstado();
   if (r !== ultimaRuta) { window.scrollTo(0, 0); ultimaRuta = r; }
   pestanas();
-  if (tourPendiente() && !document.getElementById('dlg').open) setTimeout(() => tourPendiente() && tour(0), 400);
+  if (tourPendiente() && !document.getElementById('dlg').open) setTimeout(() => tourPendiente() && !state.onboarding && !document.getElementById('dlg').open && tour(0), 400);
 };
 
 /** Pestañas deslizables: la activa siempre a la vista y una sombra indica que hay más. */
@@ -53,17 +58,23 @@ function init() {
   aplicarTema(state.tema);
   aplicarVista(state.vista);
   state.modo = store.getModo();
-  if (state.modo) state.data = store.load(state.modo);
+  // Versión en línea: con sesión, cada usuario trabaja con sus datos de la nube.
+  const sesion = nube.activa() ? nube.sesion() : null;
+  if (sesion) prepararSesion(sesion);
+  else if (state.modo) state.data = store.load(state.modo);
   // El ejemplo se regenera solo cuando gana datos nuevos (no toca los datos reales).
   if (state.modo === 'demo' && (!state.data || state.data.demoVersion !== DEMO_VERSION)) {
     state.data = buildDemo(state.hoy);
     store.save('demo', state.data);
   }
-  if (!state.data || !state.data.consentimiento) state.onboarding = 'bienvenida';
+  if (nube.activa() && !sesion && state.modo !== 'demo') state.onboarding = 'cuenta';
+  else if (sesion && state.modo === 'real') state.onboarding = state.data?.perfil?.fechaInicial ? null : 'cargando';
+  else if (!state.data || !state.data.consentimiento) state.onboarding = 'bienvenida';
   else if (state.modo === 'real' && !state.data.perfil.fechaInicial) state.onboarding = 'inicio';
   recompute();
   window.addEventListener('hashchange', () => { state.cambio = null; closeDialog(); ui.render(); });
   ui.render();
+  if (sesion) { nube.escucharConexion(); bajarDeNube(); }
 
   // "Hoy" se actualiza si la app queda abierta de un día para otro.
   const revisarHoy = () => {
