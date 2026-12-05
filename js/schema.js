@@ -133,6 +133,6 @@ export const TIPOS_DEUDA = {
 
 export const CATEGORIAS_GASTO = {
   vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte laboral', servicios: 'Servicios',
-  salud: 'Salud', dependientes: 'Dependientes', educacion: 'Educación esencial', seguros: 'Seguros',
+  salud: 'Salud (consulta, medicinas)', suplementos: 'Suplementos (Herbalife, proteína, vitaminas)', dependientes: 'Dependientes', educacion: 'Educación esencial', seguros: 'Seguros',
   mantenimiento: 'Mantenimiento', contingencia: 'Contingencia', negocio: 'Negocio (renta de local, insumos, servicios del negocio)', discrecional: 'Discrecional',
 };

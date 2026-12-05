@@ -333,14 +333,14 @@ export const TIPOS_TRANSACCION = {
 export const CATEGORIAS_DIA = {
   super: ['🛒', 'Súper'], comida_fuera: ['🍽️', 'Comida fuera / restaurante'], tiendita: ['🏪', 'Tiendita'], antojos: ['🍩', 'Antojos'],
   transporte: ['🚗', 'Transporte / gasolina'], entretenimiento: ['🎬', 'Entretenimiento'], suscripciones: ['📺', 'Suscripciones'],
-  celular: ['📱', 'Recarga / celular'], salud: ['💊', 'Salud'], hogar: ['🏠', 'Hogar'], ropa: ['👕', 'Ropa y cuidado personal'],
+  celular: ['📱', 'Recarga / celular'], salud: ['💊', 'Salud (consulta, medicinas)'], suplementos: ['🥤', 'Suplementos'], hogar: ['🏠', 'Hogar'], ropa: ['👕', 'Ropa y cuidado personal'],
   regalos: ['🎁', 'Regalos'], mascotas: ['🐾', 'Mascotas'], negocio: ['💼', 'Negocio'], otro: ['✳️', 'Otro'],
 };
 /** Qué gastos planeados pueden ser el «sobre» de cada categoría del día (para sugerirlo). */
 export const SOBRE_SUGERIDO = {
   super: ['alimentacion'], comida_fuera: ['discrecional'], tiendita: ['alimentacion'], antojos: ['discrecional'],
   transporte: ['transporte'], entretenimiento: ['discrecional'], suscripciones: ['servicios', 'discrecional'], celular: ['servicios'],
-  salud: ['salud'], hogar: ['vivienda', 'mantenimiento'], ropa: ['discrecional'], regalos: ['discrecional'], mascotas: ['dependientes'], negocio: ['negocio'], otro: [],
+  salud: ['salud'], suplementos: ['suplementos'], hogar: ['vivienda', 'mantenimiento'], ropa: ['discrecional'], regalos: ['discrecional'], mascotas: ['dependientes'], negocio: ['negocio'], otro: [],
 };
 
 const gastosDia = (data) => (data.transacciones || []).filter((t) => t.tipo === 'gasto_dia' && isValidISO(t.fecha) && Number.isInteger(t.monto) && t.monto > 0);
