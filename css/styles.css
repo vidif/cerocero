@@ -875,3 +875,8 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
 .flotante .fl-res { appearance: none; border: 0; display: flex; align-items: center; gap: .4rem; min-height: 36px; padding: 0 .65rem 0 .5rem; border-radius: 10px; background: transparent; color: var(--muted); font: 500 .8rem Inter, sans-serif; cursor: pointer; white-space: nowrap; }
 .flotante .fl-res:hover { background: color-mix(in srgb, var(--pri) 7%, transparent); color: var(--tinta); }
 .res-chips { flex-wrap: nowrap; overflow-x: auto; } .res-chips .chip { flex: none; min-height: 40px; padding: .3rem .85rem; }
+/* Botón de atajos con estilo: degradado suave del tema y brillo tenue */
+.fl-toggle { border: 0; color: #fff; background: linear-gradient(140deg, color-mix(in srgb, var(--pos) 88%, #fff) 0%, var(--pri2) 100%); box-shadow: 0 4px 14px color-mix(in srgb, var(--pri2) 35%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.fl-toggle svg { stroke-width: 2.4; }
+.fl-toggle:hover { filter: brightness(1.05); }
+.flotante.abierto .fl-toggle { color: var(--muted); background: color-mix(in srgb, var(--papel) 88%, transparent); box-shadow: 0 2px 8px rgba(15, 30, 60, .08); border: 1px solid var(--borde); }
