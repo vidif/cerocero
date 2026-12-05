@@ -45,7 +45,7 @@ function franja(route, al) {
 }
 
 /** Accesos rápidos flotantes (prueba): Deudas, Ingresos y Gastos en cualquier pantalla menos Perfil. */
-const ACCESOS = [['deudas', 'Deudas', 'debt'], ['ingresos', 'Ingresos', 'income'], ['vida', 'Gastos', 'life']];
+const ACCESOS = [['deudas', 'Deudas', 'debt'], ['ingresos', 'Ingresos', 'income'], ['vida', 'Estilo de vida', 'life']];
 function flotante(route) {
   return `<nav class="flotante" aria-label="Accesos rápidos"><button type="button" class="fl-gasto" data-act="gasto-rapido" aria-label="Registrar gasto diario">${icon('plus', 18)}<span>Gasto diario</span></button><span class="fl-sep" aria-hidden="true"></span>${ACCESOS.map(([r, l, i]) => `<a href="#${r}" class="${r === route ? 'on' : ''}" ${r === route ? 'aria-current="page"' : ''}>${icon(i, 18)}<span>${l}</span></a>`).join('')}</nav>`;
 }
