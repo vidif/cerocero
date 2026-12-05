@@ -23,11 +23,31 @@ function rango(per) {
 
 const sobresActivos = () => (state.data.gastos || []).filter((g) => !g.archivado);
 
-/** Sugerencia de sobre según la categoría (el primero planeado que le corresponde). */
+/**
+ * Sugerencia de sobre: solo si el NOMBRE del gasto planeado coincide con la categoría
+ * (por ejemplo, «Súper» o «Despensa» para el súper). Si no hay coincidencia clara,
+ * queda como «No estaba planeado»: es mejor que el usuario lo elija a que se cargue mal.
+ */
+const PALABRAS_SOBRE = {
+  super: /s[uú]per|despensa|mandado|comida|abarrote/i,
+  comida_fuera: /restaurante|comida fuera|salidas|cena|antojo/i,
+  tiendita: /tiendita|tienda|abarrote|despensa|mandado/i,
+  antojos: /antojo|salidas|dulce|caf[eé]/i,
+  transporte: /gasolina|transporte|cami[oó]n|uber|didi|taxi|pasaje|auto|carro/i,
+  entretenimiento: /entretenimiento|salidas|cine|diversi[oó]n/i,
+  suscripciones: /suscrip|netflix|spotify|streaming|disney|prime|hbo|max|youtube/i,
+  celular: /celular|recarga|tel[eé]fono|plan de datos|telcel|at&t|movistar|bait/i,
+  salud: /salud|medic|farmacia|doctor|consulta/i,
+  hogar: /hogar|casa|limpieza|mantenimiento/i,
+  ropa: /ropa|calzado|cuidado personal|est[eé]tica|corte/i,
+  regalos: /regalo/i,
+  mascotas: /mascota|perro|gato|veterinari/i,
+  negocio: /negocio|insumo|local|mercanc/i,
+};
 function sobreSugerido(cat) {
-  const cats = E.SOBRE_SUGERIDO[cat] || [];
-  const g = sobresActivos().find((x) => cats.includes(x.categoria) && (cat !== 'super' || /s[uú]per|despensa|mandado|comida/i.test(x.nombre)))
-    || (cat === 'super' ? sobresActivos().find((x) => x.categoria === 'alimentacion') : null);
+  const re = PALABRAS_SOBRE[cat];
+  if (!re) return '';
+  const g = sobresActivos().find((x) => re.test(x.nombre || ''));
   return g?.id || '';
 }
 
