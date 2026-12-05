@@ -210,6 +210,13 @@ export function barRows(items, total, { tono = 'pri', vacio = 'Sin montos en est
     </button>`;
   }).join('')}</div>`;
 }
+/** Cambia el periodo de los totales (30 días, por mes o hasta el final) y lo recuerda. */
+actions['set-periodo'] = (b) => keepScroll(() => {
+  state.periodo = b.dataset.v;
+  try { localStorage.setItem('cero.periodo', state.periodo); } catch { /* sin almacenamiento */ }
+  ui.render();
+});
+
 export function periodSeg(t) {
   const opts = [['30d', '30 días'], ['mes', 'Por mes'], ['todo', 'Hasta el final']];
   return `<div class="period">${seg('periodo', state.periodo, opts)}<p class="tiny">${esc(t.rango.etiqueta)}: ${fdate(t.rango.desde)} – ${fdate(t.rango.hasta)}${t.rango.sinFin ? ' (hay deudas sin fecha final)' : ''}${t.rango.divisor > 1 ? ' ÷ 12' : ''}</p></div>`;
