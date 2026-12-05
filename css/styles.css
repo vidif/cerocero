@@ -846,3 +846,6 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
 .sobre-mini { display: block; margin-top: .15rem; font-size: .8rem; color: var(--pos-t); }
 .sobre-det { border-top: 1px solid var(--borde); padding-top: .8rem; }
 .sobre-det .btn { margin-top: .4rem; }
+.gd-fecha-row { display: flex; gap: .4rem; align-items: center; }
+.gd-fecha-row input { flex: 1; min-width: 0; min-height: 44px; }
+.gd-fecha-row .chip { min-height: 44px; }

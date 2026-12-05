@@ -42,15 +42,17 @@ export function dlgGastoDia(pre = {}) {
   openDialog('Registrar gasto', `
     <div class="field gd-monto" data-field="monto"><label for="f_monto">¿Cuánto gastaste?</label>
       <div class="money-in big"><span>$</span><input id="f_monto" name="monto" inputmode="decimal" autocomplete="off" placeholder="0" required></div><p class="ferr" hidden></p></div>
+    <div class="field gd-fecha" data-field="fecha"><label for="f_fecha">¿Cuándo?</label>
+      <div class="gd-fecha-row"><input id="f_fecha" name="fecha" type="date" value="${state.hoy}" max="${state.hoy}" required>
+        <button type="button" class="chip on" data-gd-dia="0">Hoy</button><button type="button" class="chip" data-gd-dia="1">Ayer</button></div>
+      <p class="ferr" hidden></p></div>
     <fieldset class="field gd-cats" data-field="categoria"><legend>¿En qué?</legend>
       <div class="cat-grid">${Object.entries(CAT).map(([k, [ico, nom]]) => `<label class="cat-chip"><input type="radio" name="categoria" value="${k}" ${k === cat0 ? 'checked' : ''}><span class="cat-ico" aria-hidden="true">${ico}</span><span class="cat-nom">${nom}</span></label>`).join('')}</div>
     </fieldset>
     <div class="field" data-field="nota"><label for="f_nota">Nota (opcional)</label><input id="f_nota" name="nota" maxlength="140" placeholder="Por ejemplo: cena con la familia"></div>
     <div class="field" data-field="sobre"><label for="f_sobre">¿Estaba en tu plan?${info('Si este gasto sale de algo que ya planeaste (por ejemplo, el súper de la semana), elígelo: solo cuenta si te pasas de lo planeado. Si no estaba planeado, se resta completo de tu dinero.', '¿Estaba en tu plan?')}</label>
       <select id="f_sobre" name="sobre"><option value="">No, fue extra (no estaba planeado)</option>${opcionesSobre}</select></div>
-    <details class="gd-mas"><summary>Otra fecha</summary>
-      <div class="field" data-field="fecha"><label for="f_fecha">Fecha del gasto</label><input id="f_fecha" name="fecha" type="date" value="${state.hoy}" max="${state.hoy}"><p class="ferr" hidden></p></div>
-    </details>`,
+`,
   (fd, errs) => {
     const monto = rMoney(fd, 'monto', errs, { required: true });
     if (monto === 0) errs.monto = 'Escribe cuánto gastaste.';
@@ -79,6 +81,11 @@ export function dlgGastoDia(pre = {}) {
   sel?.addEventListener('change', () => { sel.dataset.tocado = '1'; });
   form?.querySelectorAll('[name=categoria]').forEach((r) => r.addEventListener('change', sugerir));
   if (pre.gastoId && sel) { sel.value = pre.gastoId; sel.dataset.tocado = '1'; } else sugerir();
+  // Fecha visible: «Hoy» y «Ayer» a un toque; cualquier otra, con el calendario.
+  const fIn = form?.querySelector('#f_fecha');
+  const marcar = () => form.querySelectorAll('[data-gd-dia]').forEach((c) => c.classList.toggle('on', E.addDays(state.hoy, -Number(c.dataset.gdDia)) === fIn.value));
+  form?.querySelectorAll('[data-gd-dia]').forEach((c) => c.addEventListener('click', () => { fIn.value = E.addDays(state.hoy, -Number(c.dataset.gdDia)); marcar(); }));
+  fIn?.addEventListener('change', marcar);
   setTimeout(() => form?.querySelector('#f_monto')?.focus(), 50);
 }
 
