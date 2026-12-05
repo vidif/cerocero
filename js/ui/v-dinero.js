@@ -5,6 +5,7 @@ import {
   E, S, state, views, actions, esc, money, fdate, icon, stat, pill, pageHead, tabs, table, empty, seg,
   barRows, periodSeg, balanceStrip, totals, field, recFields, rMoney, rText, rRec, upsert,
   openDialog, openSheet, commit, freqCorta, tabsDe, info, listaPorMes,
+  cabeceraLista,
 } from './core.js';
 
 const proxima = (rec) => E.expandRecurrence(rec, state.hoy, E.addDays(state.hoy, 800))[0] || null;
@@ -41,14 +42,14 @@ views.ingresos = () => {
   const list = state.data.ingresos.filter((x) => !x.archivado);
   const cols = [{ t: 'Fuente' }, { t: 'Frecuencia', hideSm: true }, { t: 'Próxima', hideSm: true }, { t: 'Monto neto', num: true }];
   const rows = list.map((x) => ({
-    id: x.id, aria: x.fuente,
+    id: x.id, aria: x.fuente, buscar: [x.fuente, x.notas, x.tipo, x.certeza, freqCorta(x.rec)].join(' '),
     cells: [`<strong>${esc(x.fuente)}</strong><small>${pill(esc(x.certeza), CERT[x.certeza])}</small>${x.notas ? `<small class="nota-corta">${esc(x.notas.length > 70 ? x.notas.slice(0, 70) + '…' : x.notas)}</small>` : ''}`, esc(freqCorta(x.rec)), fdate(proxima(x.rec)), `<span class="pos">${money(x.monto)}</span>`],
   }));
   return `
     ${pageHead({ crumb: 'Mi dinero', title: 'Lo que gano', sub: 'Tus ingresos: lo que te queda limpio después de costos. Un préstamo no cuenta como ingreso.', actions: `<button class="btn primary" data-act="nuevo-ingreso">${icon('plus', 18)} Agregar ingreso</button>` })}
     ${tabsDe('ingresos')}
     ${resumenIngresos()}
-    <section class="card flush"><div class="card-h pad"><h2>Tus ingresos</h2><span class="muted small">${list.length}</span></div>
+    <section class="card flush">${cabeceraLista('Tus ingresos', list.length, 'ingresos')}
       ${table(cols, rows, { act: 'ver-ingreso', vacio: empty('Aún no registras ingresos.', 'Sueldo, ventas, aguinaldo (anual) o cualquier entrada neta.', `<button class="btn primary sm" data-act="nuevo-ingreso">Agregar el primero</button>`) })}
     </section>`;
 };
@@ -115,14 +116,14 @@ views.vida = () => {
   const list = state.data.gastos.filter((x) => !x.archivado);
   const cols = [{ t: 'Concepto' }, { t: 'Frecuencia', hideSm: true }, { t: 'Lo mínimo', num: true, hideSm: true, det: true }, { t: 'En tu plan', num: true }];
   const rows = list.map((x) => ({
-    id: x.id, aria: x.nombre,
+    id: x.id, aria: x.nombre, buscar: [x.nombre, x.notas, S.CATEGORIAS_GASTO[x.categoria], x.esencial ? 'esencial' : 'no esencial', freqCorta(x.rec)].join(' '),
     cells: [`<strong>${esc(x.nombre)}</strong><small>${esc((S.CATEGORIAS_GASTO[x.categoria] || '').split(' (')[0])} ${x.esencial ? pill('esencial', 'ok') : pill('no esencial')}</small>${x.notas ? `<small class="nota-corta">${esc(x.notas.length > 70 ? x.notas.slice(0, 70) + '…' : x.notas)}</small>` : ''}`, esc(freqCorta(x.rec)), money(x.minimo), money(E.budgetAmount(x, nivel))],
   }));
   return `
     ${pageHead({ crumb: 'Mi dinero', title: 'Lo que gasto', sub: 'Tus gastos para vivir: casa, comida, transporte, negocio. CERO nunca recorta debajo de tu mínimo.', actions: `<button class="btn primary" data-act="nuevo-gasto">${icon('plus', 18)} Agregar gasto</button>` })}
     ${tabsDe('vida')}
     ${resumenVida() || `<div class="card">${seg('nivel', nivel, [['habitual', 'Habitual'], ['optimizado', 'Optimizado'], ['intensivo', 'Mínimo digno']])}</div>`}
-    <section class="card flush"><div class="card-h pad"><h2>Tus gastos</h2><span class="muted small">${list.length}</span></div>
+    <section class="card flush">${cabeceraLista('Tus gastos', list.length, 'gastos')}
       ${table(cols, rows, { act: 'ver-gasto', vacio: empty('Aún no registras tu presupuesto.', 'Vivienda, alimentación, transporte, servicios, negocio, predial (anual)…', `<button class="btn primary sm" data-act="nuevo-gasto">Agregar el primero</button>`) })}
     </section>`;
 };

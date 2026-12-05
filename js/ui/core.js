@@ -166,6 +166,7 @@ const P = {
   wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4z"/><path d="M4 7V5h12v2M16 13h2"/>',
   plan: '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
 };
 export const icon = (k, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || ''}</svg>`;
@@ -227,11 +228,59 @@ export function balanceStrip(t) {
 }
 
 /** Tabla responsiva: en el teléfono cada fila se vuelve una tarjeta compacta. */
+/* ------------------------------ Buscador de listas ------------------------------ */
+// Prueba: lupa discreta que aparece solo cuando la lista tiene más de 8 elementos.
+export const BUSCAR_DESDE = 9;
+export const normalizar = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+/** Encabezado de una lista con su lupa (si la lista es larga) y la casilla de búsqueda escondida. */
+export function cabeceraLista(titulo, n, palabra = 'elementos') {
+  const lupa = n >= BUSCAR_DESDE;
+  return `<div class="card-h pad"><h2>${titulo}</h2><span class="card-h-r"><span class="muted small lista-n">${n}</span>${lupa ? `<button type="button" class="icon-btn lupa" data-act="lista-buscar" aria-label="Buscar en ${esc(titulo.toLowerCase())}" aria-expanded="false">${icon('search', 20)}</button>` : ''}</span></div>
+    ${lupa ? `<div class="lista-buscar pad" hidden><input type="search" placeholder="Buscar por nombre, descripción o categoría…" aria-label="Buscar en ${esc(titulo.toLowerCase())}" autocomplete="off" enterkeyhint="search"><button type="button" class="icon-btn" data-act="lista-buscar-cerrar" aria-label="Cerrar búsqueda">${icon('close', 18)}</button></div>
+    <p class="lista-vacia pad muted small" hidden>No encontramos ${esc(palabra)} con esa búsqueda.</p>` : ''}`;
+}
+
+function filtrarLista(input) {
+  const card = input.closest('.card');
+  const q = normalizar(input.value);
+  const filas = [...card.querySelectorAll('tr[data-buscar]')];
+  let n = 0;
+  for (const tr of filas) { const ok = !q || tr.dataset.buscar.includes(q); tr.hidden = !ok; if (ok) n++; }
+  card.querySelector('.lista-vacia').hidden = n > 0;
+  card.querySelector('.lista-n').textContent = q ? `${n} de ${filas.length}` : String(filas.length);
+  return filas.filter((tr) => !tr.hidden);
+}
+
+actions['lista-buscar'] = (b) => {
+  const card = b.closest('.card');
+  const caja = card.querySelector('.lista-buscar');
+  const abrir = caja.hidden;
+  if (!abrir) return actions['lista-buscar-cerrar'](b);
+  caja.hidden = false; b.setAttribute('aria-expanded', 'true');
+  caja.querySelector('input').focus();
+};
+actions['lista-buscar-cerrar'] = (b) => {
+  const card = b.closest('.card');
+  const caja = card.querySelector('.lista-buscar');
+  const input = caja.querySelector('input');
+  input.value = ''; filtrarLista(input);
+  caja.hidden = true; card.querySelector('.lupa')?.setAttribute('aria-expanded', 'false');
+};
+document.addEventListener('input', (e) => { if (e.target.closest?.('.lista-buscar')) filtrarLista(e.target); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.closest?.('.lista-buscar')) return;
+  e.preventDefault();
+  const visibles = filtrarLista(e.target);
+  if (visibles.length === 1) visibles[0].click();
+  else e.target.blur();
+});
+
 export function table(cols, rows, { act, col, vacio = '' } = {}) {
   if (!rows.length) return vacio;
   return `<div class="tbl-wrap"><table class="tbl">
     <thead><tr>${cols.map((c) => `<th scope="col" class="${c.num ? 'num' : ''} ${c.hideSm ? 'hide-sm' : ''} ${c.det ? 'det' : ''}">${c.t}</th>`).join('')}<th class="chev-col"><span class="sr">Abrir</span></th></tr></thead>
-    <tbody>${rows.map((r) => `<tr class="${r.clase || ''}" ${act ? `data-act="${act}" data-id="${esc(r.id)}" data-col="${esc(col || '')}" tabindex="0" role="button" aria-label="Abrir ${esc(r.aria || '')}"` : ''}>${r.cells.map((c, i) => `<td class="${cols.at(i).num ? 'num' : ''} ${cols.at(i).hideSm ? 'hide-sm' : ''} ${cols.at(i).det ? 'det' : ''} ${i === 0 ? 'lead' : ''}" data-l="${esc(cols.at(i).t)}">${c}</td>`).join('')}<td class="chev-col">${icon('chev', 16)}</td></tr>`).join('')}</tbody>
+    <tbody>${rows.map((r) => `<tr class="${r.clase || ''}" ${r.buscar ? `data-buscar="${esc(normalizar(r.buscar))}"` : ''} ${act ? `data-act="${act}" data-id="${esc(r.id)}" data-col="${esc(col || '')}" tabindex="0" role="button" aria-label="Abrir ${esc(r.aria || '')}"` : ''}>${r.cells.map((c, i) => `<td class="${cols.at(i).num ? 'num' : ''} ${cols.at(i).hideSm ? 'hide-sm' : ''} ${cols.at(i).det ? 'det' : ''} ${i === 0 ? 'lead' : ''}" data-l="${esc(cols.at(i).t)}">${c}</td>`).join('')}<td class="chev-col">${icon('chev', 16)}</td></tr>`).join('')}</tbody>
   </table></div>`;
 }
 

@@ -6,6 +6,7 @@ import {
   barRows, periodSeg, balanceStrip, totals, field, recFields, rMoney, rText, rDate, rNum, rRec, upsert,
   openDialog, openSheet, closeDialog, ask, commit, nowISO, freqCorta, keepScroll, info, listaPorMes, tabsDe,
   syncRec,
+  cabeceraLista,
 } from './core.js';
 
 const activas = () => state.data.deudas.filter((x) => !x.archivado);
@@ -55,7 +56,7 @@ function filaDeuda(x) {
   const pago = x.calendario === 'tabla' ? 'Tabla' : `${money(x.cuota)} <small>${esc(freqCorta(x.rec)).toLowerCase()}</small>`;
   const estado = !fin ? pill(x.calendario === 'revolvente' ? 'no baja' : 'sin fin', 'alerta') : pill(`termina ${fdate(fin)}`, 'ok');
   return {
-    id: x.id, aria: x.alias,
+    id: x.id, aria: x.alias, buscar: [x.alias, x.acreedor, tipoTxt(x), x.notas, freqCorta(x.rec)].join(' '),
     cells: [`<strong>${esc(x.alias)}</strong><small>${esc(tipoTxt(x))}${x.acreedor ? ' · ' + esc(x.acreedor) : ''}</small>`, pago, prox ? fdate(prox.fecha) : '—', estado, pend === null ? '—' : money(pend)],
   };
 }
@@ -69,7 +70,7 @@ views.deudas = () => {
     ${tabsDe('deudas')}
     ${pendientes()}
     ${resumen()}
-    <section class="card flush"><div class="card-h pad"><h2>Tus deudas</h2><span class="muted small">${list.length}</span></div>
+    <section class="card flush">${cabeceraLista('Tus deudas', list.length, 'deudas')}
       ${table(cols, list.map(filaDeuda), { act: 'ver-deuda', vacio: empty('Aún no registras deudas.', 'Tarjetas, préstamos, apps, tandas o compromisos con familiares.', `<button class="btn primary sm" data-act="nueva-deuda">Agregar la primera</button>`) })}
     </section>
     ${arch.length ? `<details class="card"><summary>Archivadas (${arch.length})</summary><ul class="plain">${arch.map((x) => `<li class="row-between"><span>${esc(x.alias)} ${x.liquidada ? pill('liquidada', 'ok') : ''}</span><span><button class="link" data-act="restaurar" data-col="deudas" data-id="${esc(x.id)}">Restaurar</button> <button class="link danger-t" data-act="eliminar" data-col="deudas" data-id="${esc(x.id)}">Eliminar</button></span></li>`).join('')}</ul></details>` : ''}`;
