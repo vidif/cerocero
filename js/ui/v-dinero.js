@@ -117,7 +117,7 @@ views.vida = () => {
   const cols = [{ t: 'Concepto' }, { t: 'Frecuencia', hideSm: true }, { t: 'Lo mínimo', num: true, hideSm: true, det: true }, { t: 'En tu plan', num: true }];
   const rows = list.map((x) => ({
     id: x.id, aria: x.nombre, buscar: [x.nombre, x.notas, S.CATEGORIAS_GASTO[x.categoria], x.esencial ? 'esencial' : 'no esencial', freqCorta(x.rec)].join(' '),
-    cells: [`<strong>${esc(x.nombre)}</strong><small>${esc((S.CATEGORIAS_GASTO[x.categoria] || '').split(' (')[0])} ${x.esencial ? pill('esencial', 'ok') : pill('no esencial')}</small>${x.notas ? `<small class="nota-corta">${esc(x.notas.length > 70 ? x.notas.slice(0, 70) + '…' : x.notas)}</small>` : ''}`, esc(freqCorta(x.rec)), money(x.minimo), money(E.budgetAmount(x, nivel))],
+    cells: [`<strong>${esc(x.nombre)}</strong><small>${esc((S.CATEGORIAS_GASTO[x.categoria] || '').split(' (')[0])} ${x.esencial ? pill('esencial', 'ok') : pill('no esencial')}</small>${(() => { const st = E.estadoSobre(state.data, x, state.hoy); return st.ventana && st.usado > 0 ? `<small class="sobre-mini ${st.queda < 0 ? 'danger-t' : ''}">Llevas ${money(st.usado)} de ${money(st.planeado)}${st.queda >= 0 ? ` · te quedan ${money(st.queda)}` : ` · te pasaste ${money(-st.queda)}`}</small>` : ''; })()}${x.notas ? `<small class="nota-corta">${esc(x.notas.length > 70 ? x.notas.slice(0, 70) + '…' : x.notas)}</small>` : ''}`, esc(freqCorta(x.rec)), money(x.minimo), money(E.budgetAmount(x, nivel))],
   }));
   return `
     ${pageHead({ crumb: 'Mi dinero', title: 'Lo que gasto', sub: 'Tus gastos para vivir: casa, comida, transporte, negocio. CERO nunca recorta debajo de tu mínimo.', actions: `<button class="btn primary" data-act="nuevo-gasto">${icon('plus', 18)} Agregar gasto</button>` })}
@@ -135,6 +135,16 @@ actions['ver-gasto'] = (b) => {
     <div class="stats">${stat('Habitual', money(x.habitual))}${stat('Optimizado', Number.isInteger(x.optimizado) ? money(x.optimizado) : '—')}${stat('Mínimo digno', money(x.minimo))}</div>
     <dl class="facts"><div><dt>Categoría</dt><dd>${esc(S.CATEGORIAS_GASTO[x.categoria] || '—')}</dd></div><div><dt>Frecuencia</dt><dd>${esc(freqCorta(x.rec))}</dd></div><div><dt>Próxima</dt><dd>${fdate(proxima(x.rec))}</dd></div><div><dt>Tipo</dt><dd>${x.esencial ? 'Esencial' : 'No esencial'}</dd></div></dl>
     ${x.notas ? `<p class="eyebrow">Descripción</p><p class="nota-larga">${esc(x.notas)}</p>` : ''}
+    ${(() => {
+      const st = E.estadoSobre(state.data, x, state.hoy);
+      if (!st.ventana) return '';
+      const pct = Math.min(100, Math.round((st.usado / Math.max(1, st.planeado)) * 100));
+      return `<div class="sobre sobre-det"><p class="eyebrow">Lo que llevas gastado de este plan</p>
+        <div class="row-between"><strong>${money(st.usado)} de ${money(st.planeado)}</strong><span class="${st.queda < 0 ? 'danger-t' : 'ok-t'}">${st.queda >= 0 ? `te quedan ${money(st.queda)}` : `te pasaste ${money(-st.queda)}`}</span></div>
+        <div class="bar-track"><span class="bar-fill ${st.queda < 0 ? 'warn' : 'pos'}" style="width:${pct}%"></span></div>
+        <p class="tiny">${st.ventana.desde ? `Del ${fdate(st.ventana.desde)} al ${fdate(st.ventana.hasta, true)}` : `Hasta el ${fdate(st.ventana.hasta, true)}`}. Lo que registras en «Gasto diario» y cargas a este plan se descuenta aquí; el plan no cambia.</p>
+        <button class="btn sm" data-act="gasto-rapido" data-sobre="${esc(x.id)}">+ Registrar gasto de ${esc(x.nombre)}</button></div>`;
+    })()}
     <div class="sheet-actions"><button class="btn primary" data-act="editar-gasto" data-id="${esc(x.id)}">Editar</button><button class="btn" data-act="archivar" data-col="gastos" data-id="${esc(x.id)}">Archivar</button><button class="btn danger" data-act="eliminar" data-col="gastos" data-id="${esc(x.id)}">Eliminar</button></div>`, { eyebrow: 'Presupuesto de vida' });
 };
 

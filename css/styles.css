@@ -843,3 +843,6 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
 .flotante .fl-sep { margin: 2px 8px; background: color-mix(in srgb, var(--borde) 80%, transparent); }
 .flotante.mini a, .flotante.mini .fl-gasto { width: 36px; padding: 0; }
 @media (max-width: 899px) { .flotante { top: calc(env(safe-area-inset-top) + 76px); right: 10px; } }
+.sobre-mini { display: block; margin-top: .15rem; font-size: .8rem; color: var(--pos-t); }
+.sobre-det { border-top: 1px solid var(--borde); padding-top: .8rem; }
+.sobre-det .btn { margin-top: .4rem; }
