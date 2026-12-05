@@ -31,7 +31,7 @@ const sobresActivos = () => (state.data.gastos || []).filter((g) => !g.archivado
 const PALABRAS_SOBRE = {
   super: /s[uú]per|despensa|mandado|comida|abarrote/i,
   comida_fuera: /restaurante|comida fuera|salidas|cena|antojo/i,
-  tiendita: /tiendita|tienda|abarrote|despensa|mandado/i,
+  tiendita: /comida|tiendita|tienda|abarrote|despensa|mandado/i,
   antojos: /antojo|salidas|dulce|caf[eé]/i,
   transporte: /gasolina|transporte|cami[oó]n|uber|didi|taxi|pasaje|auto|carro/i,
   entretenimiento: /entretenimiento|salidas|cine|diversi[oó]n/i,
