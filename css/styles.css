@@ -852,3 +852,19 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
 .gd-edit { appearance: none; flex: 1; display: flex; align-items: center; gap: .6rem; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .gd-edit > svg { color: var(--muted); flex: none; }
 .gd-edit:hover .gd-txt strong { text-decoration: underline; }
+
+/* Atajos flotantes: un solo botón discreto que se despliega */
+.flotante { padding: 0; gap: 0; background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; justify-items: end; }
+.fl-toggle { appearance: none; width: 40px; height: 40px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid color-mix(in srgb, var(--borde) 80%, transparent); background: color-mix(in srgb, var(--papel) 80%, transparent); color: var(--pos-t); box-shadow: 0 2px 8px rgba(15, 30, 60, .08); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); cursor: pointer; transition: transform .15s; }
+.fl-toggle:active { transform: scale(.94); }
+.flotante.abierto .fl-toggle { color: var(--muted); }
+.fl-menu { display: none; margin-top: 6px; padding: 4px; gap: 1px; border-radius: 14px; background: color-mix(in srgb, var(--papel) 92%, transparent); border: 1px solid color-mix(in srgb, var(--borde) 70%, transparent); box-shadow: 0 8px 24px rgba(15, 30, 60, .12); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.flotante.abierto .fl-menu { display: grid; animation: fl-in .14s ease-out; }
+@keyframes fl-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* Ya no hace falta reservar espacio a la derecha: el botón cerrado es pequeño */
+@media (max-width: 899px) {
+  .con-flotante > .page-head:first-of-type .ph-text, .con-flotante > .page-head .ph-text { padding-right: 46px; }
+  .vista-sencilla .con-flotante > .sr-only + .tabs, .con-flotante > .tabs:first-child { margin-right: 48px; }
+  .con-flotante > .toast { margin-right: 48px; }
+}
+@media (min-width: 900px) { .con-flotante > .page-head .ph-text { padding-right: 56px; } }

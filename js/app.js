@@ -2,7 +2,7 @@
  * CERO · arranque de la interfaz v0.2 (plataforma).
  * La interfaz está dividida por pantallas en js/ui/. Aquí solo se enruta y se escuchan eventos.
  */
-import { state, views, actions, ui, recompute, store, E, aplicarVista, closeDialog } from './ui/core.js';
+import { state, views, actions, ui, recompute, store, E, aplicarVista, closeDialog, icon } from './ui/core.js';
 import { shell, aplicarTema } from './ui/shell.js';
 import { onboarding, forms, importar, tour, tourPendiente } from './ui/v-perfil.js';
 import * as nube from './nube.js';
@@ -42,11 +42,24 @@ ui.render = () => {
 };
 
 /** Pestañas deslizables: la activa siempre a la vista y una sombra indica que hay más. */
-/** Al bajar en la pantalla, los accesos flotantes se compactan para no tapar el contenido. */
-window.addEventListener('scroll', () => {
+/** Atajos flotantes: un botón pequeño que se despliega al tocarlo y se cierra al elegir o tocar fuera. */
+actions.atajos = () => {
+  state.atajosAbiertos = !state.atajosAbiertos;
   const f = document.querySelector('.flotante');
-  if (f) f.classList.toggle('mini', window.scrollY > 60);
-}, { passive: true });
+  if (!f) return;
+  f.classList.toggle('abierto', state.atajosAbiertos);
+  const b = f.querySelector('.fl-toggle');
+  b.setAttribute('aria-expanded', String(state.atajosAbiertos));
+  b.setAttribute('aria-label', state.atajosAbiertos ? 'Cerrar atajos' : 'Abrir atajos');
+  b.innerHTML = state.atajosAbiertos ? icon('close', 18) : icon('plus', 20);
+};
+document.addEventListener('click', (e) => {
+  if (!state.atajosAbiertos) return;
+  const dentro = e.target.closest('.flotante');
+  const eligio = e.target.closest('.fl-menu a, .fl-menu button');
+  if (!dentro || eligio) { state.atajosAbiertos = false; document.querySelector('.flotante')?.classList.remove('abierto'); const b = document.querySelector('.fl-toggle'); if (b) { b.setAttribute('aria-expanded', 'false'); b.innerHTML = icon('plus', 20); } }
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.atajosAbiertos) actions.atajos(); });
 
 function pestanas() {
   for (const t of document.querySelectorAll('.tabs')) {
