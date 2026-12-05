@@ -260,11 +260,49 @@ export function field(f) {
   return `<div class="field" data-field="${f.name}"><label for="${id}">${esc(f.label)}${f.required ? ' <span aria-hidden="true">*</span>' : ''}</label>${input}${help}<p class="ferr" hidden></p></div>`;
 }
 
+const filaFecha = (f, i) => `<div class="fecha-row"><input type="date" name="fechas_l" value="${f || ''}" aria-label="Fecha ${i + 1}"><button type="button" class="icon-btn" data-fecha-del aria-label="Quitar esta fecha">${icon('close')}</button></div>`;
+
+/** Muestra u oculta las partes del calendario según la frecuencia (y si es tarjeta revolvente). */
+export function syncRec(form, { revolvente = false } = {}) {
+  const freq = form.querySelector('[name=freq]');
+  if (!freq) return;
+  const v = revolvente ? 'mensual' : freq.value;
+  const q = form.querySelector('.qdays'); if (q) q.hidden = v !== 'quincenal';
+  const no = form.querySelector('.not-once'); if (no && !no.dataset.sinfin) no.hidden = v === 'unica' || v === 'fechas';
+  const fc = form.querySelector('.fechas-custom'); if (fc) fc.hidden = v !== 'fechas';
+  const ini = form.querySelector('[data-field=inicio]'); if (ini) ini.hidden = v === 'fechas';
+  const nota = form.querySelector('.rec-nota'); if (nota) nota.hidden = v === 'fechas';
+}
+
+/** Agregar o quitar filas de fechas personalizadas. */
+function clicFechas(form, e) {
+  const add = e.target.closest('[data-fecha-add]');
+  const del = e.target.closest('[data-fecha-del]');
+  if (!add && !del) return;
+  const lista = form.querySelector('.fechas-lista');
+  if (add) {
+    const filas = lista.querySelectorAll('.fecha-row');
+    if (filas.length >= 120) return;
+    lista.insertAdjacentHTML('beforeend', filaFecha('', filas.length));
+    lista.lastElementChild.querySelector('input').focus();
+  } else if (lista.querySelectorAll('.fecha-row').length > 1) {
+    del.closest('.fecha-row').remove();
+  } else {
+    del.closest('.fecha-row').querySelector('input').value = '';
+  }
+}
+
 export function recFields(rec = {}, labels = {}) {
   const freq = rec.freq || 'mensual';
   return `<fieldset class="rec"><legend>${labels.legend || 'Calendario'}</legend>
     ${field({ name: 'freq', label: 'Frecuencia', type: 'select', options: E.FRECUENCIAS, value: freq })}
     ${field({ name: 'inicio', label: labels.inicio || 'Primera fecha', type: 'date', value: rec.inicio || state.hoy, required: true })}
+    <div class="fechas-custom field" data-field="fechas" ${freq === 'fechas' ? '' : 'hidden'}>
+      <p class="small">Escribe cada fecha en que se paga. El monto es el mismo en todas; lo capturas una sola vez.</p>
+      <div class="fechas-lista">${(rec.freq === 'fechas' && rec.fechas?.length ? E.fechasDe(rec) : [rec.inicio || state.hoy, '']).map((f, i) => filaFecha(f, i)).join('')}</div>
+      <button type="button" class="btn sm" data-fecha-add>+ Agregar otra fecha</button>
+      <p class="ferr" hidden></p>
+    </div>
     <div class="qdays" ${freq === 'quincenal' ? '' : 'hidden'}>
       ${field({ name: 'dia1', label: 'Primer día del mes', type: 'number', value: rec.dia1 && rec.dia1 !== 'fin' ? rec.dia1 : 15, min: 1, max: 31 })}
       ${field({ name: 'dia2', label: 'Segundo día (vacío = fin de mes)', type: 'number', value: rec.dia2 && rec.dia2 !== 'fin' ? rec.dia2 : '', min: 1, max: 31 })}
@@ -273,7 +311,7 @@ export function recFields(rec = {}, labels = {}) {
       ${field({ name: 'veces', label: labels.veces || 'Número de veces', type: 'number', value: rec.veces ?? '', min: 1 })}
       ${field({ name: 'fin', label: 'o hasta la fecha', type: 'date', value: rec.fin || '' })}
     </div>
-    ${labels.nota ? `<small class="help">${labels.nota}</small>` : ''}
+    ${labels.nota ? `<small class="help rec-nota">${labels.nota}</small>` : ''}
   </fieldset>`;
 }
 
@@ -312,6 +350,12 @@ export function rNum(fd, k, errs, { min = 0, max = 1000, required = false } = {}
 }
 export function rRec(fd, errs) {
   const freq = fd.get('freq');
+  if (freq === 'fechas') {
+    const fechas = [...new Set(fd.getAll('fechas_l').map(String).filter(E.isValidISO))].sort();
+    if (!fechas.length) { errs.fechas = 'Agrega al menos una fecha.'; return { freq, inicio: state.hoy, fechas: [] }; }
+    if (fechas.length > 120) errs.fechas = 'Máximo 120 fechas.';
+    return { freq, inicio: fechas[0], fechas };
+  }
   const rec = { freq, inicio: rDate(fd, 'inicio', errs, true) };
   if (freq !== 'unica') {
     const veces = rInt(fd, 'veces', errs, { min: 1, max: 2000 });
@@ -359,12 +403,9 @@ export function openDialog(title, bodyHTML, onSubmit, { submitLabel = 'Guardar',
     <footer class="dlg-foot"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn primary">${esc(submitLabel)}</button></footer>
   </form>`;
   const form = dlg.querySelector('form');
-  form.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) dlg.close(); });
+  form.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) dlg.close(); clicFechas(form, e); });
   const freq = form.querySelector('[name=freq]');
-  if (freq) freq.addEventListener('change', () => {
-    form.querySelector('.qdays').hidden = freq.value !== 'quincenal';
-    const no = form.querySelector('.not-once'); if (no && !no.dataset.sinfin) no.hidden = freq.value === 'unica';
-  });
+  if (freq) { freq.addEventListener('change', () => syncRec(form)); syncRec(form); }
   if (onReady) onReady(form);
   form.addEventListener('submit', (e) => {
     e.preventDefault();

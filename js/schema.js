@@ -50,7 +50,8 @@ const isIntOrNull = (v) => v === null || v === undefined || Number.isInteger(v);
 const isStr = (v) => typeof v === 'string';
 const okRec = (r) => r && FRECUENCIAS[r.freq] !== undefined && isValidISO(r.inicio)
   && (r.fin === undefined || r.fin === null || r.fin === '' || isValidISO(r.fin))
-  && (r.veces === undefined || r.veces === null || (isInt(r.veces) && r.veces > 0));
+  && (r.veces === undefined || r.veces === null || (isInt(r.veces) && r.veces > 0))
+  && (r.freq !== 'fechas' || (Array.isArray(r.fechas) && r.fechas.length > 0 && r.fechas.length <= 500 && r.fechas.every(isValidISO)));
 
 /** Valida un dataset completo (para importar). Devuelve { ok, errores[] }. */
 export function validateDataset(d) {

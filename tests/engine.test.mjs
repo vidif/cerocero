@@ -473,3 +473,20 @@ test('consultaFecha: pagos hasta la fecha y saldo de ese día cuadran con la pro
   const lejos = E2.consultaFecha(d, { hoy, fecha: '2029-06-30', escenario: d.perfil.escenario });
   assert.equal(lejos.ok, true);
 });
+
+test('frecuencia "fechas": el mismo monto en fechas que elige el usuario', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const rec = { freq: 'fechas', inicio: '2026-12-10', fechas: ['2027-02-03', '2026-12-10', '2027-01-21', '2027-01-21', 'mala'] };
+  assert.deepEqual(E2.expandRecurrence(rec, '2026-01-01', '2030-01-01'), ['2026-12-10', '2027-01-21', '2027-02-03']);
+  assert.deepEqual(E2.expandRecurrence(rec, '2027-01-01', '2027-01-31'), ['2027-01-21']);
+  assert.equal(E2.lastOccurrence(rec), '2027-02-03');
+  const deuda = { id: 'x', alias: 'Tanda', calendario: 'recurrente', cuota: 150000, rec };
+  assert.equal(E2.debtEndDate(deuda), '2027-02-03');
+  assert.equal(E2.debtPendingTotal(deuda, '2026-12-11'), 300000);
+  const d = S2.emptyDataset();
+  d.deudas.push({ ...deuda, rec: { ...rec, fechas: ['2026-12-10', '2027-01-21'] } });
+  assert.equal(S2.validateDataset(d).ok, true);
+  d.deudas[0].rec.fechas = [];
+  assert.equal(S2.validateDataset(d).ok, false);
+});

@@ -5,6 +5,7 @@ import {
   E, S, state, views, actions, esc, money, signed, fdate, icon, stat, pill, pageHead, tabs, table, empty,
   barRows, periodSeg, balanceStrip, totals, field, recFields, rMoney, rText, rDate, rNum, rRec, upsert,
   openDialog, openSheet, closeDialog, ask, commit, nowISO, freqCorta, keepScroll, info, listaPorMes, tabsDe,
+  syncRec,
 } from './core.js';
 
 const activas = () => state.data.deudas.filter((x) => !x.archivado);
@@ -191,7 +192,8 @@ function dlgDeuda(x = {}) {
         form.querySelector('.cal-rev').hidden = cal.value !== 'revolvente';
         const extra = form.querySelector('.cal-rec .not-once');
         const fr = form.querySelector('[data-field=freq]');
-        if (cal.value === 'revolvente') { extra.hidden = true; extra.dataset.sinfin = '1'; fr.hidden = true; } else { delete extra.dataset.sinfin; fr.hidden = false; extra.hidden = form.querySelector('[name=freq]').value === 'unica'; }
+        if (cal.value === 'revolvente') { extra.hidden = true; extra.dataset.sinfin = '1'; fr.hidden = true; } else { delete extra.dataset.sinfin; fr.hidden = false; }
+        syncRec(form, { revolvente: cal.value === 'revolvente' });
       };
       cal.addEventListener('change', sync); sync();
     },

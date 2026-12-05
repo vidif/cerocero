@@ -764,3 +764,9 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
 .admin-log li { border-bottom: 1px solid var(--borde); padding: .45rem 0; gap: .6rem; }
 .admin-acciones { margin-top: 1rem; }
 .cuenta-card .row-wrap .btn { min-height: 44px; }
+
+/* Fechas personalizadas (mismo monto, fechas libres) */
+.fechas-lista { display: grid; gap: .45rem; margin: .4rem 0 .6rem; }
+.fecha-row { display: flex; gap: .4rem; align-items: center; }
+.fecha-row input { flex: 1; min-height: 44px; }
+.fecha-row .icon-btn { min-width: 44px; min-height: 44px; }

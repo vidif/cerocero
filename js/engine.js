@@ -92,6 +92,7 @@ export function todayLocal(date = new Date()) {
 
 export const FRECUENCIAS = {
   unica: 'Una sola vez',
+  fechas: 'Fechas que yo elijo',
   diaria: 'Diaria',
   semanal: 'Semanal',
   cada14: 'Cada 14 días',
@@ -109,6 +110,7 @@ export const FRECUENCIAS = {
  *  - `veces` cuenta ocurrencias desde `inicio` (recurrencia finita).
  *  - quincenal: dia1 (por defecto 15) y dia2 (por defecto 'fin' = último día).
  *  - mensual / bimestral: día ancla = día de `inicio`, recortado a fin de mes.
+ *  - fechas: lista libre `fechas` (ISO); se paga el mismo monto en cada una. `inicio` = la primera.
  */
 export function expandRecurrence(rec, desde, hasta) {
   const out = [];
@@ -125,6 +127,9 @@ export function expandRecurrence(rec, desde, hasta) {
   const SAFE = 20000;
 
   switch (rec.freq) {
+    case 'fechas':
+      for (const f of fechasDe(rec)) if (f >= desde && f <= limite) out.push(f);
+      break;
     case 'unica':
       if (rec.inicio >= desde && rec.inicio <= limite) out.push(rec.inicio);
       break;
@@ -178,9 +183,15 @@ export function expandRecurrence(rec, desde, hasta) {
 }
 
 /** Última fecha de una recurrencia finita; null si no tiene fin definido. */
+/** Fechas personalizadas, válidas, sin repetir y en orden. */
+export function fechasDe(rec) {
+  return [...new Set((rec?.fechas || []).filter(isValidISO))].sort();
+}
+
 export function lastOccurrence(rec) {
   if (!rec || !isValidISO(rec.inicio)) return null;
   if (rec.freq === 'unica') return rec.inicio;
+  if (rec.freq === 'fechas') { const fs = fechasDe(rec); return fs.length ? fs[fs.length - 1] : null; }
   const veces = Number.isInteger(rec.veces) && rec.veces > 0 ? rec.veces : null;
   const fin = rec.fin && isValidISO(rec.fin) ? rec.fin : null;
   if (!veces && !fin) return null;
