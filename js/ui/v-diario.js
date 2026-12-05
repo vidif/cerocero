@@ -34,22 +34,24 @@ function sobreSugerido(cat) {
 /* --------------------------- Registro rápido --------------------------- */
 
 export function dlgGastoDia(pre = {}) {
+  const editando = pre.id ? state.data.transacciones.find((x) => x.id === pre.id && x.tipo === 'gasto_dia') : null;
+  if (editando) pre = { ...editando };
   const cat0 = pre.categoria || ultimaCat();
   const opcionesSobre = sobresActivos().map((g) => {
     const st = E.estadoSobre(state.data, g, state.hoy);
     return `<option value="${esc(g.id)}">${esc(g.nombre)} · ${st.ventana ? (st.queda >= 0 ? `te quedan ${money(st.queda)} hasta el ${fdate(st.ventana.hasta)}` : `te pasaste ${money(-st.queda)}`) : 'ya terminó'}</option>`;
   }).join('');
-  openDialog('Registrar gasto', `
+  openDialog(editando ? 'Editar gasto' : 'Registrar gasto', `
     <div class="field gd-monto" data-field="monto"><label for="f_monto">¿Cuánto gastaste?</label>
-      <div class="money-in big"><span>$</span><input id="f_monto" name="monto" inputmode="decimal" autocomplete="off" placeholder="0" required></div><p class="ferr" hidden></p></div>
+      <div class="money-in big"><span>$</span><input id="f_monto" name="monto" inputmode="decimal" autocomplete="off" placeholder="0" value="${editando ? E.fromCents(editando.monto) : ''}" required></div><p class="ferr" hidden></p></div>
     <div class="field gd-fecha" data-field="fecha"><label for="f_fecha">¿Cuándo?</label>
-      <div class="gd-fecha-row"><input id="f_fecha" name="fecha" type="date" value="${state.hoy}" max="${state.hoy}" required>
+      <div class="gd-fecha-row"><input id="f_fecha" name="fecha" type="date" value="${editando?.fecha || state.hoy}" max="${state.hoy}" required>
         <button type="button" class="chip on" data-gd-dia="0">Hoy</button><button type="button" class="chip" data-gd-dia="1">Ayer</button></div>
       <p class="ferr" hidden></p></div>
     <fieldset class="field gd-cats" data-field="categoria"><legend>¿En qué?</legend>
       <div class="cat-grid">${Object.entries(CAT).map(([k, [ico, nom]]) => `<label class="cat-chip"><input type="radio" name="categoria" value="${k}" ${k === cat0 ? 'checked' : ''}><span class="cat-ico" aria-hidden="true">${ico}</span><span class="cat-nom">${nom}</span></label>`).join('')}</div>
     </fieldset>
-    <div class="field" data-field="nota"><label for="f_nota">Nota (opcional)</label><input id="f_nota" name="nota" maxlength="140" placeholder="Por ejemplo: cena con la familia"></div>
+    <div class="field" data-field="nota"><label for="f_nota">Nota (opcional)</label><input id="f_nota" name="nota" maxlength="140" placeholder="Por ejemplo: cena con la familia" value="${esc(editando?.nota || '')}"></div>
     <div class="field" data-field="sobre"><label for="f_sobre">¿Estaba en tu plan?${info('Si este gasto sale de algo que ya planeaste (por ejemplo, el súper de la semana), elígelo: solo cuenta si te pasas de lo planeado. Si no estaba planeado, se resta completo de tu dinero.', '¿Estaba en tu plan?')}</label>
       <select id="f_sobre" name="sobre"><option value="">No, fue extra (no estaba planeado)</option>${opcionesSobre}</select></div>
 `,
@@ -63,33 +65,42 @@ export function dlgGastoDia(pre = {}) {
     const gastoId = String(fd.get('sobre') || '') || null;
     const nota = String(fd.get('nota') || '').trim().slice(0, 140);
     try { localStorage.setItem(KEY_ULTIMA, categoria); } catch { /* nada */ }
-    const t = { id: S.uid('gd'), tipo: 'gasto_dia', fecha, monto, categoria, gastoId, creado: nowISO(), version: 1 };
-    if (nota) t.nota = nota;
-    state.data.transacciones.push(t);
+    let t;
+    if (editando) {
+      t = Object.assign(editando, { fecha, monto, categoria, gastoId, editado: nowISO() });
+      if (nota) t.nota = nota; else delete t.nota;
+    } else {
+      t = { id: S.uid('gd'), tipo: 'gasto_dia', fecha, monto, categoria, gastoId, creado: nowISO(), version: 1 };
+      if (nota) t.nota = nota;
+      state.data.transacciones.push(t);
+    }
     const g = gastoId ? sobresActivos().find((x) => x.id === gastoId) : null;
-    let mensaje = `Registraste ${money(monto)} en ${CAT[categoria][1].toLowerCase()}`;
+    let mensaje = `${editando ? 'Corregiste el gasto: ahora es' : 'Registraste'} ${money(monto)} en ${CAT[categoria][1].toLowerCase()}`;
     if (g) {
       const st = E.estadoSobre(state.data, g, fecha);
       mensaje += st.queda >= 0 ? `. Te quedan ${money(st.queda)} de ${g.nombre}` : `. Te pasaste ${money(-st.queda)} de ${g.nombre}`;
     } else mensaje += ' (fuera de tu plan)';
-    commit('gasto_dia', { id: t.id, monto, categoria, mensaje });
-  }, { submitLabel: 'Registrar' });
+    commit(editando ? 'editar_gasto_dia' : 'gasto_dia', { id: t.id, monto, categoria, mensaje });
+  }, { submitLabel: editando ? 'Guardar cambios' : 'Registrar' });
   // Al cambiar la categoría, sugiere el sobre que le corresponde.
   const form = document.querySelector('#dlg form');
   const sel = form?.querySelector('[name=sobre]');
   const sugerir = () => { const c = form.querySelector('[name=categoria]:checked')?.value; if (sel && !sel.dataset.tocado) sel.value = sobreSugerido(c); };
   sel?.addEventListener('change', () => { sel.dataset.tocado = '1'; });
   form?.querySelectorAll('[name=categoria]').forEach((r) => r.addEventListener('change', sugerir));
-  if (pre.gastoId && sel) { sel.value = pre.gastoId; sel.dataset.tocado = '1'; } else sugerir();
+  if (editando && sel) { sel.value = editando.gastoId || ''; sel.dataset.tocado = '1'; }
+  else if (pre.gastoId && sel) { sel.value = pre.gastoId; sel.dataset.tocado = '1'; } else sugerir();
   // Fecha visible: «Hoy» y «Ayer» a un toque; cualquier otra, con el calendario.
   const fIn = form?.querySelector('#f_fecha');
   const marcar = () => form.querySelectorAll('[data-gd-dia]').forEach((c) => c.classList.toggle('on', E.addDays(state.hoy, -Number(c.dataset.gdDia)) === fIn.value));
   form?.querySelectorAll('[data-gd-dia]').forEach((c) => c.addEventListener('click', () => { fIn.value = E.addDays(state.hoy, -Number(c.dataset.gdDia)); marcar(); }));
   fIn?.addEventListener('change', marcar);
+  marcar();
   setTimeout(() => form?.querySelector('#f_monto')?.focus(), 50);
 }
 
 actions['gasto-rapido'] = (b) => dlgGastoDia({ categoria: b?.dataset?.cat, gastoId: b?.dataset?.sobre });
+actions['editar-gasto-dia'] = (b) => dlgGastoDia({ id: b.dataset.id });
 actions['borrar-gasto-dia'] = async (b) => {
   const t = state.data.transacciones.find((x) => x.id === b.dataset.id);
   if (!t || !await ask(`¿Borrar el gasto de ${money(t.monto)} del ${fdate(t.fecha)}?`, { ok: 'Borrar', peligro: true })) return;
@@ -133,7 +144,7 @@ views.diario = () => {
       <ul class="plain">${ts.map((t) => {
         const [ico, nom] = CAT[t.categoria] || CAT.otro;
         const sob = nombreSobre(t.gastoId);
-        return `<li class="gd-item"><span class="cat-ico" aria-hidden="true">${ico}</span><span class="gd-txt"><strong>${esc(nom)}</strong>${t.nota ? `<small>${esc(t.nota)}</small>` : ''}<small>${sob ? pill(`de ${esc(sob)}`, 'ok') : pill('fuera de plan', 'alerta')}</small></span><span class="num">${money(t.monto)}</span><button type="button" class="icon-btn" data-act="borrar-gasto-dia" data-id="${esc(t.id)}" aria-label="Borrar gasto de ${money(t.monto)}">${icon('close', 16)}</button></li>`;
+        return `<li class="gd-item"><button type="button" class="gd-edit" data-act="editar-gasto-dia" data-id="${esc(t.id)}" aria-label="Editar gasto de ${money(t.monto)} en ${esc(nom)}"><span class="cat-ico" aria-hidden="true">${ico}</span><span class="gd-txt"><strong>${esc(nom)}</strong>${t.nota ? `<small>${esc(t.nota)}</small>` : ''}<small>${sob ? pill(`de ${esc(sob)}`, 'ok') : pill('fuera de plan', 'alerta')}</small></span><span class="num">${money(t.monto)}</span>${icon('chev', 14)}</button><button type="button" class="icon-btn" data-act="borrar-gasto-dia" data-id="${esc(t.id)}" aria-label="Borrar gasto de ${money(t.monto)}">${icon('close', 16)}</button></li>`;
       }).join('')}</ul></li>`).join('');
 
   return `${head}${tabsDe('diario')}
