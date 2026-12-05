@@ -789,3 +789,5 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
 @media (max-width: 899px) { .con-flotante > .page-head:first-of-type .ph-text, .con-flotante > .page-head .ph-text { padding-right: 118px; } }
 @media (min-width: 900px) { .flotante { top: calc(env(safe-area-inset-top) + 84px); right: 24px; } .con-flotante > .page-head .ph-text { padding-right: 140px; } }
 @media (max-width: 899px) { .vista-sencilla .con-flotante > .sr-only + .tabs, .con-flotante > .tabs:first-child { margin-right: 118px; } }
+.nota-corta { display: block; color: var(--muted); font-style: italic; margin-top: .15rem; white-space: normal; }
+.nota-larga { white-space: pre-wrap; margin: .2rem 0 .8rem; }

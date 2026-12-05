@@ -42,7 +42,7 @@ views.ingresos = () => {
   const cols = [{ t: 'Fuente' }, { t: 'Frecuencia', hideSm: true }, { t: 'Próxima', hideSm: true }, { t: 'Monto neto', num: true }];
   const rows = list.map((x) => ({
     id: x.id, aria: x.fuente,
-    cells: [`<strong>${esc(x.fuente)}</strong><small>${pill(esc(x.certeza), CERT[x.certeza])}</small>`, esc(freqCorta(x.rec)), fdate(proxima(x.rec)), `<span class="pos">${money(x.monto)}</span>`],
+    cells: [`<strong>${esc(x.fuente)}</strong><small>${pill(esc(x.certeza), CERT[x.certeza])}</small>${x.notas ? `<small class="nota-corta">${esc(x.notas.length > 70 ? x.notas.slice(0, 70) + '…' : x.notas)}</small>` : ''}`, esc(freqCorta(x.rec)), fdate(proxima(x.rec)), `<span class="pos">${money(x.monto)}</span>`],
   }));
   return `
     ${pageHead({ crumb: 'Mi dinero', title: 'Lo que gano', sub: 'Tus ingresos: lo que te queda limpio después de costos. Un préstamo no cuenta como ingreso.', actions: `<button class="btn primary" data-act="nuevo-ingreso">${icon('plus', 18)} Agregar ingreso</button>` })}
@@ -60,6 +60,7 @@ actions['ver-ingreso'] = (b) => {
   openSheet(x.fuente, `
     <div class="stats">${stat('Monto neto', money(x.monto))}${stat('Frecuencia', esc(freqCorta(x.rec)))}${stat('Certeza', esc(x.certeza), x.certeza === 'potencial' ? 'no cuenta en tu plan' : '')}</div>
     <dl class="facts"><div><dt>Desde</dt><dd>${fdate(x.rec?.inicio)}</dd></div><div><dt>Hasta</dt><dd>${x.rec?.fin ? fdate(x.rec.fin) : x.rec?.veces ? `${x.rec.veces} veces` : 'Sigue'}</dd></div></dl>
+    ${x.notas ? `<p class="eyebrow">Descripción</p><p class="nota-larga">${esc(x.notas)}</p>` : ''}
     ${prox.length ? `<p class="eyebrow">Cuándo lo recibes (próximos 12 meses)</p><p class="sched-sum">${prox.length} ${prox.length === 1 ? 'vez' : 'veces'} por <strong>${money(prox.length * x.monto)}</strong> en total.</p>${listaPorMes(prox, (r) => `<li><div><strong>${fdate(r.fecha, true)}</strong><small>${E.daysBetween(state.hoy, r.fecha) === 0 ? 'hoy' : `en ${E.daysBetween(state.hoy, r.fecha)} días`}</small></div><span class="amount pos">+${money(r.monto)}</span><span></span></li>`, { abiertos: 4, palabra: ['ingreso', 'ingresos'] })}` : '<p class="muted small">No hay fechas en los próximos 12 meses.</p>'}
     <div class="sheet-actions"><button class="btn primary" data-act="editar-ingreso" data-id="${esc(x.id)}">Editar</button><button class="btn" data-act="archivar" data-col="ingresos" data-id="${esc(x.id)}">Archivar</button><button class="btn danger" data-act="eliminar" data-col="ingresos" data-id="${esc(x.id)}">Eliminar</button></div>`, { eyebrow: 'Ingreso' });
 };
@@ -67,12 +68,14 @@ actions['ver-ingreso'] = (b) => {
 function dlgIngreso(x = {}) {
   openDialog(x.id ? 'Editar ingreso' : 'Nuevo ingreso', `
     ${field({ name: 'fuente', label: 'Fuente', type: 'text', value: x.fuente, required: true })}
+    ${field({ name: 'notas', label: 'Descripción (opcional)', type: 'textarea', value: x.notas, rows: 2, placeholder: 'De dónde viene, por qué es extra, detalles…' })}
     ${field({ name: 'monto', label: 'Monto neto que recibes', type: 'money', value: x.monto, required: true, help: 'Lo que te queda después de costos directos.' })}
     ${field({ name: 'certeza', label: 'Certeza', type: 'select', options: { confirmado: 'Confirmado', estimado: 'Estimado', potencial: 'Potencial (no se cuenta como seguro)' }, value: x.certeza || 'confirmado' })}
     ${field({ name: 'tipo', label: 'Tipo', type: 'select', options: { fijo: 'Fijo', variable: 'Variable', extraordinario: 'Extraordinario (aguinaldo, PTU, bono)' }, value: x.tipo || 'fijo' })}
     ${recFields(x.rec, { legend: 'Cuándo lo recibes', inicio: 'Próxima fecha', veces: 'Número de veces (vacío = sigue)', nota: 'Aguinaldo o PTU: elige "Anual" y la fecha en que llega.' })}
   `, (fd, errs) => {
-    const obj = { id: x.id || S.uid('ing'), fuente: rText(fd, 'fuente', errs, true), monto: rMoney(fd, 'monto', errs, { required: true }), certeza: fd.get('certeza'), tipo: fd.get('tipo'), rec: rRec(fd, errs) };
+    const obj = { id: x.id || S.uid('ing'), fuente: rText(fd, 'fuente', errs, true), monto: rMoney(fd, 'monto', errs, { required: true }), certeza: fd.get('certeza'), tipo: fd.get('tipo'), rec: rRec(fd, errs), notas: String(fd.get('notas') || '').trim().slice(0, 500) };
+    if (!obj.notas) delete obj.notas;
     if (obj.monto === 0) errs.monto = 'Debe ser mayor a 0.';
     if (Object.keys(errs).length) return false;
     commit(`${upsert('ingresos', obj)}_ingreso`, { id: obj.id });
@@ -113,7 +116,7 @@ views.vida = () => {
   const cols = [{ t: 'Concepto' }, { t: 'Frecuencia', hideSm: true }, { t: 'Lo mínimo', num: true, hideSm: true, det: true }, { t: 'En tu plan', num: true }];
   const rows = list.map((x) => ({
     id: x.id, aria: x.nombre,
-    cells: [`<strong>${esc(x.nombre)}</strong><small>${esc((S.CATEGORIAS_GASTO[x.categoria] || '').split(' (')[0])} ${x.esencial ? pill('esencial', 'ok') : pill('no esencial')}</small>`, esc(freqCorta(x.rec)), money(x.minimo), money(E.budgetAmount(x, nivel))],
+    cells: [`<strong>${esc(x.nombre)}</strong><small>${esc((S.CATEGORIAS_GASTO[x.categoria] || '').split(' (')[0])} ${x.esencial ? pill('esencial', 'ok') : pill('no esencial')}</small>${x.notas ? `<small class="nota-corta">${esc(x.notas.length > 70 ? x.notas.slice(0, 70) + '…' : x.notas)}</small>` : ''}`, esc(freqCorta(x.rec)), money(x.minimo), money(E.budgetAmount(x, nivel))],
   }));
   return `
     ${pageHead({ crumb: 'Mi dinero', title: 'Lo que gasto', sub: 'Tus gastos para vivir: casa, comida, transporte, negocio. CERO nunca recorta debajo de tu mínimo.', actions: `<button class="btn primary" data-act="nuevo-gasto">${icon('plus', 18)} Agregar gasto</button>` })}
@@ -130,12 +133,14 @@ actions['ver-gasto'] = (b) => {
   openSheet(x.nombre, `
     <div class="stats">${stat('Habitual', money(x.habitual))}${stat('Optimizado', Number.isInteger(x.optimizado) ? money(x.optimizado) : '—')}${stat('Mínimo digno', money(x.minimo))}</div>
     <dl class="facts"><div><dt>Categoría</dt><dd>${esc(S.CATEGORIAS_GASTO[x.categoria] || '—')}</dd></div><div><dt>Frecuencia</dt><dd>${esc(freqCorta(x.rec))}</dd></div><div><dt>Próxima</dt><dd>${fdate(proxima(x.rec))}</dd></div><div><dt>Tipo</dt><dd>${x.esencial ? 'Esencial' : 'No esencial'}</dd></div></dl>
+    ${x.notas ? `<p class="eyebrow">Descripción</p><p class="nota-larga">${esc(x.notas)}</p>` : ''}
     <div class="sheet-actions"><button class="btn primary" data-act="editar-gasto" data-id="${esc(x.id)}">Editar</button><button class="btn" data-act="archivar" data-col="gastos" data-id="${esc(x.id)}">Archivar</button><button class="btn danger" data-act="eliminar" data-col="gastos" data-id="${esc(x.id)}">Eliminar</button></div>`, { eyebrow: 'Presupuesto de vida' });
 };
 
 function dlgGasto(x = {}) {
   openDialog(x.id ? 'Editar gasto' : 'Nuevo gasto de vida', `
     ${field({ name: 'nombre', label: 'Nombre', type: 'text', value: x.nombre, required: true })}
+    ${field({ name: 'notas', label: 'Descripción (opcional)', type: 'textarea', value: x.notas, rows: 2, placeholder: 'Por qué se hizo este gasto, para quién, detalles…' })}
     ${field({ name: 'categoria', label: 'Categoría', type: 'select', options: S.CATEGORIAS_GASTO, value: x.categoria || 'alimentacion' })}
     ${field({ name: 'esencial', label: 'Es esencial (vivienda, comida, salud, trabajo, negocio…)', type: 'checkbox', value: x.id ? x.esencial : true })}
     ${field({ name: 'habitual', label: 'Monto habitual', type: 'money', value: x.habitual, required: true })}
@@ -146,7 +151,9 @@ function dlgGasto(x = {}) {
     const obj = {
       id: x.id || S.uid('gas'), nombre: rText(fd, 'nombre', errs, true), categoria: fd.get('categoria'), esencial: fd.get('esencial') === 'on',
       habitual: rMoney(fd, 'habitual', errs, { required: true }), optimizado: rMoney(fd, 'optimizado', errs), minimo: rMoney(fd, 'minimo', errs, { required: true }), rec: rRec(fd, errs),
+      notas: String(fd.get('notas') || '').trim().slice(0, 500),
     };
+    if (!obj.notas) delete obj.notas;
     if (Number.isInteger(obj.minimo) && Number.isInteger(obj.habitual) && obj.minimo > obj.habitual) errs.minimo = 'El mínimo no puede ser mayor al habitual.';
     if (Number.isInteger(obj.optimizado) && Number.isInteger(obj.minimo) && obj.optimizado < obj.minimo) errs.optimizado = `Está debajo de tu mínimo digno (${money(obj.minimo)}).`;
     if (Object.keys(errs).length) return false;
