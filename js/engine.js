@@ -270,10 +270,11 @@ export function debtEndDate(debt) {
 }
 
 /** Suma de cuotas pendientes desde `desde`. Es lo que falta PAGAR, no el capital. */
-export function debtPendingTotal(debt, desde) {
+export function debtPendingTotal(debt, desde, pagadas = null) {
   const fin = debtEndDate(debt);
   if (!fin) return null;
-  return debtInstallments(debt, desde, fin).reduce((a, c) => a + c.monto, 0);
+  // Las cuotas que ya marcaste como pagadas no cuentan como pendientes.
+  return debtInstallments(debt, desde, fin).filter((c) => !pagadas || !pagadas.has(`${debt.id}|${c.fecha}`)).reduce((a, c) => a + c.monto, 0);
 }
 
 /** Monto del presupuesto según nivel, nunca debajo del mínimo protegido. */
@@ -507,7 +508,8 @@ export function project(data, { escenario = 'conservador', hoy, extender = false
   }
 
   const potenciales = (data.ingresos || []).filter((i) => activo(i) && !(CERTEZAS_POR_ESCENARIO[escenario] || []).includes(i.certeza));
-  const deudaPendiente = deudas.reduce((a, d) => a + (debtPendingTotal(d, hoy) || 0), 0);
+  const pagadasR = paidKeys(data);
+  const deudaPendiente = deudas.reduce((a, d) => a + (debtPendingTotal(d, hoy, pagadasR) || 0), 0);
   const capitalRegistrado = deudas.reduce((a, d) => a + (Number.isInteger(d.saldoCapital) ? d.saldoCapital : 0), 0);
 
   if (hoy > inicio && daysBetween(inicio, hoy) > 7) advertencias.push(`Tu saldo se registró el ${inicio}. Concilia tu saldo real para que la proyección siga siendo confiable.`);
@@ -681,7 +683,7 @@ export function sectionTotals(data, hoy, periodo = '30d') {
   const deudas = (data.deudas || []).filter(activo);
   const dItems = deudas.map((d) => {
     const raw = debtInstallments(d, r.desde, r.hasta).reduce((a, c) => a + c.monto, 0);
-    return { id: d.id, etiqueta: d.alias, tipo: d.tipo, monto: div(raw, r.divisor), raw, pendiente: debtPendingTotal(d, hoy), fin: debtEndDate(d), capital: Number.isInteger(d.saldoCapital) ? d.saldoCapital : null };
+    return { id: d.id, etiqueta: d.alias, tipo: d.tipo, monto: div(raw, r.divisor), raw, pendiente: debtPendingTotal(d, hoy, paidKeys(data)), fin: debtEndDate(d), capital: Number.isInteger(d.saldoCapital) ? d.saldoCapital : null };
   }).sort((a, b) => b.monto - a.monto);
   const pendientes = dItems.map((x) => x.pendiente);
   const deudasRes = {

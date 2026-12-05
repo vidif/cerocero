@@ -503,3 +503,11 @@ test('"fechas" con un monto distinto en una fecha (primer pago diferente)', asyn
   d.deudas[0].rec.montos = { '2026-12-10': -5 };
   assert.equal(S2.validateDataset(d).ok, false);
 });
+
+test('lo que falta por pagar no cuenta las cuotas ya marcadas como pagadas', async () => {
+  const E2 = await import('../js/engine.js');
+  const deuda = { id: 'd1', alias: 'Didi', calendario: 'recurrente', cuota: 15400, rec: { freq: 'fechas', inicio: '2026-12-01', fechas: ['2026-12-01', '2026-12-10', '2026-12-28', '2027-01-11', '2027-01-25'], montos: { '2026-12-01': 10000, '2026-12-10': 15600 } } };
+  const data = { transacciones: [{ tipo: 'pago_deuda', debtId: 'd1', fechaProgramada: '2026-12-10', fecha: '2026-12-04', monto: 15600 }] };
+  assert.equal(E2.debtPendingTotal(deuda, '2026-12-04'), 15600 + 15400 * 3);
+  assert.equal(E2.debtPendingTotal(deuda, '2026-12-04', E2.paidKeys(data)), 15400 * 3);
+});

@@ -50,7 +50,7 @@ function tipoTxt(x) {
 
 function filaDeuda(x) {
   const fin = E.debtEndDate(x);
-  const pend = E.debtPendingTotal(x, state.hoy);
+  const pend = E.debtPendingTotal(x, state.data.perfil.fechaInicial && state.data.perfil.fechaInicial < state.hoy ? state.data.perfil.fechaInicial : state.hoy, E.paidKeys(state.data));
   const prox = E.debtInstallments(x, state.hoy, fin || E.addDays(state.hoy, 400))[0];
   const pago = x.calendario === 'tabla' ? 'Tabla' : `${money(x.cuota)} <small>${esc(freqCorta(x.rec)).toLowerCase()}</small>`;
   const estado = !fin ? pill(x.calendario === 'revolvente' ? 'no baja' : 'sin fin', 'alerta') : pill(`termina ${fdate(fin)}`, 'ok');
@@ -79,14 +79,18 @@ views.deudas = () => {
 
 function detalleDeuda(x) {
   const fin = E.debtEndDate(x);
-  const pend = E.debtPendingTotal(x, state.hoy);
+  const pend = E.debtPendingTotal(x, state.data.perfil.fechaInicial && state.data.perfil.fechaInicial < state.hoy ? state.data.perfil.fechaInicial : state.hoy, E.paidKeys(state.data));
   const desde = state.data.perfil.fechaInicial || state.hoy;
   const todas = E.debtInstallments(x, '1900-01-01', fin || E.addMonthsClamped(state.hoy, 12));
   const pagadas = new Map((state.data.transacciones || []).filter((t) => t.tipo === 'pago_deuda' && t.debtId === x.id).map((t) => [t.fechaProgramada, t]));
-  const filas = todas.map((c, i) => ({ ...c, numero: i + 1, pago: pagadas.get(c.fecha) || null })).filter((c) => c.fecha >= desde || c.pago);
-  const faltan = filas.filter((c) => !c.pago);
+  const filas = todas.map((c, i) => ({ ...c, numero: i + 1, pago: pagadas.get(c.fecha) || null, previa: c.fecha < desde && !pagadas.get(c.fecha) }))
+    .filter((c) => c.fecha >= desde || c.pago || (c.previa && E.daysBetween(c.fecha, desde) <= 62));
+  const faltan = filas.filter((c) => !c.pago && !c.previa);
   const totalFaltan = faltan.reduce((a, c) => a + c.monto, 0);
   const filaPago = (c) => {
+    if (c.previa) {
+      return `<li class="pl-previa"><div><strong>${fdate(c.fecha, true)}</strong><small>Pago ${c.numero}${fin ? ` de ${todas.length}` : ''} · antes de que registraras tu dinero (${fdate(desde)}): se toma como ya pagado y no se suma a lo que falta</small></div><span class="amount">${money(c.monto)}</span><button class="btn sm" data-act="pagar" data-id="${esc(x.id)}" data-fecha="${c.fecha}" data-monto="${c.monto}">Pagado</button></li>`;
+    }
     const n = E.daysBetween(state.hoy, c.fecha);
     const cuando = c.pago ? `pagaste ${money(c.pago.monto)} el ${fdate(c.pago.fecha)}` : n === 0 ? 'vence hoy' : n === 1 ? 'mañana' : n > 1 ? `faltan ${n} días` : `venció hace ${-n} ${-n === 1 ? 'día' : 'días'}`;
     const est = c.pago ? 'pagado' : n < 0 ? 'vencido' : n <= 3 ? 'pronto' : '';
