@@ -231,7 +231,20 @@ export function revolvingSchedule(debt) {
 }
 
 /** Fechas y montos de cuotas de una deuda (tabla manual, revolvente o recurrencia). */
+/** Recargo o moratorio que se le cargó a una cuota en particular (debt.recargos = { fecha: centavos }). */
+export function recargoDe(debt, fecha) {
+  const r = debt?.recargos?.[fecha];
+  return Number.isInteger(r) && r > 0 ? r : 0;
+}
+
+/** Cuotas de la deuda; si una cuota tiene recargo propio, su monto ya lo incluye (y se informa aparte). */
 export function debtInstallments(debt, desde, hasta) {
+  const base = cuotasBase(debt, desde, hasta);
+  if (!debt.recargos || debt.calendario === 'revolvente') return base;
+  return base.map((c) => { const r = recargoDe(debt, c.fecha); return r ? { ...c, monto: c.monto + r, base: c.monto, recargo: r } : c; });
+}
+
+function cuotasBase(debt, desde, hasta) {
   if (debt.corteEn && isValidISO(debt.corteEn)) {
     const tope = addDays(debt.corteEn, -1);
     if (tope < hasta) hasta = tope;

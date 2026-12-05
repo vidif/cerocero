@@ -511,3 +511,12 @@ test('lo que falta por pagar no cuenta las cuotas ya marcadas como pagadas', asy
   assert.equal(E2.debtPendingTotal(deuda, '2026-12-04'), 15600 + 15400 * 3);
   assert.equal(E2.debtPendingTotal(deuda, '2026-12-04', E2.paidKeys(data)), 15400 * 3);
 });
+
+test('recargo en una cuota específica: suma solo a esa cuota', async () => {
+  const E2 = await import('../js/engine.js');
+  const deuda = { id: 'r1', alias: 'X', calendario: 'recurrente', cuota: 15400, recargos: { '2026-12-02': 5000 }, rec: { freq: 'fechas', inicio: '2026-12-02', fechas: ['2026-12-02', '2026-12-20'] } };
+  const cs = E2.debtInstallments(deuda, '2026-01-01', '2027-12-31');
+  assert.deepEqual(cs.map((c) => c.monto), [20400, 15400]);
+  assert.equal(cs[0].recargo, 5000); assert.equal(cs[0].base, 15400);
+  assert.equal(cs[1].recargo, undefined);
+});

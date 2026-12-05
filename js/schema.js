@@ -79,6 +79,7 @@ export function validateDataset(d) {
     if (x.calendario === 'tabla') {
       if (!Array.isArray(x.tabla) || x.tabla.some((r) => !isValidISO(r.fecha) || !isInt(r.monto))) e.push(`Deuda ${i + 1}: tabla contractual inválida.`);
     } else if (!okRec(x.rec)) e.push(`Deuda ${i + 1}: calendario inválido.`);
+    if (x.recargos !== undefined && !(x.recargos && typeof x.recargos === 'object' && Object.entries(x.recargos).every(([f, m]) => isValidISO(f) && isInt(m) && m >= 0))) e.push(`Deuda ${i + 1}: recargos inválidos.`);
     if (x.calendario === 'revolvente' && (!(Number(x.tasaAnual) >= 0) || !isInt(x.saldoCapital))) e.push(`Deuda ${i + 1}: tarjeta sin saldo o tasa.`);
   });
   d.ingresos.forEach((x, i) => {

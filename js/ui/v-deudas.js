@@ -92,9 +92,11 @@ function detalleDeuda(x) {
       return `<li class="pl-previa"><div><strong>${fdate(c.fecha, true)}</strong><small>Pago ${c.numero}${fin ? ` de ${todas.length}` : ''} · antes de que registraras tu dinero (${fdate(desde)}): se toma como ya pagado y no se suma a lo que falta</small></div><span class="amount">${money(c.monto)}</span><button class="btn sm" data-act="pagar" data-id="${esc(x.id)}" data-fecha="${c.fecha}" data-monto="${c.monto}">Pagado</button></li>`;
     }
     const n = E.daysBetween(state.hoy, c.fecha);
-    const cuando = c.pago ? `pagaste ${money(c.pago.monto)} el ${fdate(c.pago.fecha)}` : n === 0 ? 'vence hoy' : n === 1 ? 'mañana' : n > 1 ? `faltan ${n} días` : `venció hace ${-n} ${-n === 1 ? 'día' : 'días'}`;
+    const cuando = c.pago ? `pagaste ${money(c.pago.monto)} el ${fdate(c.pago.fecha)}${Number.isInteger(c.pago.recargo) && c.pago.recargo > 0 ? ` (incluye ${money(c.pago.recargo)} de recargo)` : ''}` : n === 0 ? 'vence hoy' : n === 1 ? 'mañana' : n > 1 ? `faltan ${n} días` : `venció hace ${-n} ${-n === 1 ? 'día' : 'días'}`;
     const est = c.pago ? 'pagado' : n < 0 ? 'vencido' : n <= 3 ? 'pronto' : '';
-    return `<li class="pl-${est}"><div><strong>${fdate(c.fecha, true)}</strong><small>Pago ${c.numero}${fin ? ` de ${todas.length}` : ''} · ${cuando}</small></div><span class="amount">${money(c.monto)}</span>${c.pago ? pill('Pagado', 'ok') : `<button class="btn sm ${est === 'vencido' || est === 'pronto' ? 'primary' : ''}" data-act="pagar" data-id="${esc(x.id)}" data-fecha="${c.fecha}" data-monto="${c.monto}">Pagado</button>`}</li>`;
+    const notaRec = !c.pago && c.recargo ? ` · <span class="danger-t">incluye ${money(c.recargo)} de recargo</span>` : '';
+    const botonRec = !c.pago && x.calendario !== 'revolvente' && (est === 'vencido' || c.recargo) ? ` · <button type="button" class="link" data-act="recargo-cuota" data-id="${esc(x.id)}" data-fecha="${c.fecha}">${c.recargo ? 'Cambiar recargo' : '+ Agregar recargo'}</button>` : '';
+    return `<li class="pl-${est}"><div><strong>${fdate(c.fecha, true)}</strong><small>Pago ${c.numero}${fin ? ` de ${todas.length}` : ''} · ${cuando}${notaRec}${botonRec}</small></div><span class="amount">${money(c.monto)}</span>${c.pago ? pill('Pagado', 'ok') : `<button class="btn sm ${est === 'vencido' || est === 'pronto' ? 'primary' : ''}" data-act="pagar" data-id="${esc(x.id)}" data-fecha="${c.fecha}" data-monto="${c.monto}">Pagado</button>`}</li>`;
   };
   const pagos = (state.data.transacciones || []).filter((t) => t.tipo === 'pago_deuda' && t.debtId === x.id).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
   let rev = '';
@@ -109,6 +111,11 @@ function detalleDeuda(x) {
       ${stat('Pago', x.calendario === 'tabla' ? 'Tabla' : money(x.cuota), esc(freqCorta(x.rec) || ''))}
       ${stat('Por pagar', pend === null ? '—' : money(pend), 'cuotas restantes')}
       ${stat('Termina', fin ? fdate(fin) : 'Sin fecha', fin ? '' : 'completa los datos')}
+      ${(() => {
+        const pagRec = pagos.reduce((a, t) => a + (Number.isInteger(t.recargo) ? t.recargo : 0), 0);
+        const penRec = faltan.reduce((a, c) => a + (c.recargo || 0), 0);
+        return pagRec || penRec ? stat('Recargos por atraso', money(pagRec + penRec), [pagRec ? `${money(pagRec)} pagados` : '', penRec ? `${money(penRec)} por pagar` : ''].filter(Boolean).join(' · '), 'warn', 'Lo que te han cobrado de más por pagar tarde, sumando cada pago atrasado. Lo registras en cada pago.') : '';
+      })()}
     </div>
     ${rev}
     <dl class="facts">
@@ -121,7 +128,7 @@ function detalleDeuda(x) {
     ${filas.length ? `<p class="eyebrow">Calendario de pagos</p>
       <p class="sched-sum">${faltan.length ? `Te ${faltan.length === 1 ? 'falta' : 'faltan'} <strong>${faltan.length} ${faltan.length === 1 ? 'pago' : 'pagos'}</strong> por <strong>${money(totalFaltan)}</strong>${fin ? `. El último es el <strong>${fdate(fin)}</strong>.` : '. Esta deuda no tiene fecha final: se muestran los próximos 12 meses.'}` : 'Ya registraste todos los pagos de esta deuda.'}</p>
       ${listaPorMes(filas, filaPago, { abiertos: 6 })}` : ''}
-    ${pagos.length ? `<p class="eyebrow">Pagos registrados</p><ul class="pay-list">${pagos.map((t) => `<li><div><strong>${fdate(t.fecha)}</strong><small>cuota del ${fdate(t.fechaProgramada)}</small></div><span class="amount">${money(t.monto)}</span><button class="link danger-t" data-act="deshacer-pago" data-id="${esc(t.id)}">Deshacer</button></li>`).join('')}</ul>` : ''}
+    ${pagos.length ? `<p class="eyebrow">Pagos registrados</p><ul class="pay-list">${pagos.map((t) => `<li><div><strong>${fdate(t.fecha)}</strong><small>cuota del ${fdate(t.fechaProgramada)}${Number.isInteger(t.recargo) && t.recargo > 0 ? ` · incluye ${money(t.recargo)} de recargo` : ''}</small></div><span class="amount">${money(t.monto)}</span><button class="link danger-t" data-act="deshacer-pago" data-id="${esc(t.id)}">Deshacer</button></li>`).join('')}</ul>` : ''}
     ${x.notas ? `<p class="small muted">${esc(x.notas)}</p>` : ''}
     <div class="sheet-actions">
       <button class="btn primary" data-act="editar-deuda" data-id="${esc(x.id)}">Editar</button>
@@ -215,16 +222,38 @@ function dlgPago(debt, fechaProg, montoProg) {
     <p class="small muted">Cuota programada para el ${fdate(fechaProg, true)} por ${money(montoProg)}. Si pagaste otra cantidad u otro día, escríbelo: tu plan se ajusta.</p>
     ${field({ name: 'monto', label: 'Monto que pagaste', type: 'money', value: montoProg, required: true })}
     ${field({ name: 'fecha', label: 'Fecha en que pagaste', type: 'date', value: fechaDef, required: true })}
+    ${debt.calendario === 'revolvente' ? '' : field({ name: 'recargo', label: 'De ese monto, ¿cuánto fue recargo o moratorio? (opcional)', type: 'money', value: E.recargoDe(debt, fechaProg) || '', help: 'Solo si te cobraron por pagar tarde. Así sabes cuánto te costó el atraso de este pago.' })}
   `, (fd, errs) => {
     const monto = rMoney(fd, 'monto', errs, { required: true });
     if (monto === 0) errs.monto = 'Debe ser mayor a 0.';
+    const recargo = debt.calendario === 'revolvente' ? null : rMoney(fd, 'recargo', errs);
+    if (recargo && monto && recargo > monto) errs.recargo = 'No puede ser mayor a lo que pagaste.';
     const fecha = rDate(fd, 'fecha', errs, true);
     if (fecha && fecha > state.hoy) errs.fecha = 'Solo se registran pagos ya hechos.';
     if (Object.keys(errs).length) return false;
-    state.data.transacciones.push({ id: S.uid('pag'), tipo: 'pago_deuda', debtId: debt.id, fechaProgramada: fechaProg, fecha, monto, nota: debt.alias, creado: nowISO(), version: 1 });
+    state.data.transacciones.push({ id: S.uid('pag'), tipo: 'pago_deuda', debtId: debt.id, fechaProgramada: fechaProg, fecha, monto, ...(recargo ? { recargo } : {}), nota: debt.alias, creado: nowISO(), version: 1 });
     commit('pago_deuda', { debtId: debt.id, fechaProg, monto });
   }, { submitLabel: 'Registrar pago' });
 }
+
+/** Recargo o moratorio de una cuota en particular (las demás quedan igual). */
+actions['recargo-cuota'] = (b) => {
+  const d = findDebt(b.dataset.id);
+  if (!d) return;
+  const f = b.dataset.fecha;
+  const actual = E.recargoDe(d, f);
+  openDialog(`Recargo · ${d.alias}`, `
+    <p class="small muted">Pago del ${fdate(f, true)}. Escribe lo que te cobran de más por el atraso de <strong>este pago</strong>. Los demás pagos no cambian.</p>
+    ${field({ name: 'recargo', label: 'Recargo o moratorio', type: 'money', value: actual || (Number.isInteger(d.recargo) ? d.recargo : ''), required: true, help: actual ? 'Escribe 0 para quitarlo.' : (Number.isInteger(d.recargo) ? 'Te sugerimos el recargo que capturaste para esta deuda.' : '') })}`,
+  (fd, errs) => {
+    const r = rMoney(fd, 'recargo', errs, { required: true });
+    if (Object.keys(errs).length) return false;
+    d.recargos = { ...(d.recargos || {}) };
+    if (r > 0) d.recargos[f] = r; else delete d.recargos[f];
+    if (!Object.keys(d.recargos).length) delete d.recargos;
+    commit('recargo_cuota', { id: d.id, fecha: f, recargo: r });
+  }, { submitLabel: 'Guardar recargo' });
+};
 
 actions.pagar = (b) => {
   const d = findDebt(b.dataset.id);
