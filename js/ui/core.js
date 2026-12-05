@@ -274,6 +274,17 @@ export function syncRec(form, { revolvente = false } = {}) {
   const nota = form.querySelector('.rec-nota'); if (nota) nota.hidden = v === 'fechas';
 }
 
+/** Resumen en orden de las fechas capturadas, para revisar mes y día antes de guardar. */
+function resumenFechas(form) {
+  const out = form.querySelector('.fechas-resumen');
+  if (!out) return;
+  const fs = [...form.querySelectorAll('[name=fechas_l]')].map((x) => x.value).filter(E.isValidISO);
+  const unicas = [...new Set(fs)].sort();
+  if (!unicas.length) { out.innerHTML = ''; return; }
+  const rep = fs.length - unicas.length;
+  out.innerHTML = `<strong>${unicas.length} ${unicas.length === 1 ? 'pago' : 'pagos'}, en este orden:</strong> ${unicas.map((f) => fdate(f, true)).join(' · ')}${rep ? ` <span class="danger-t">(${rep} fecha repetida, se cuenta una vez)</span>` : ''}`;
+}
+
 /** Agregar o quitar filas de fechas personalizadas. */
 function clicFechas(form, e) {
   const add = e.target.closest('[data-fecha-add]');
@@ -284,12 +295,15 @@ function clicFechas(form, e) {
     const filas = lista.querySelectorAll('.fecha-row');
     if (filas.length >= 120) return;
     lista.insertAdjacentHTML('beforeend', filaFecha('', filas.length, lista.dataset.monto === '1'));
-    lista.lastElementChild.querySelector('input').focus();
+    const nueva = lista.lastElementChild.querySelector('input');
+    nueva.focus();
+    try { nueva.showPicker?.(); } catch { /* algunos navegadores no lo permiten */ }
   } else if (lista.querySelectorAll('.fecha-row').length > 1) {
     del.closest('.fecha-row').remove();
   } else {
     del.closest('.fecha-row').querySelectorAll('input').forEach((x) => { x.value = ''; });
   }
+  resumenFechas(form);
 }
 
 export function recFields(rec = {}, labels = {}) {
@@ -301,6 +315,7 @@ export function recFields(rec = {}, labels = {}) {
       <p class="small">${labels.montoPorFecha ? 'Escribe cada fecha en que se paga. Todas usan el monto de arriba; si algún pago es distinto, escribe su monto al lado.' : 'Escribe cada fecha en que se paga. El monto es el mismo en todas; lo capturas una sola vez.'}</p>
       <div class="fechas-lista" data-monto="${labels.montoPorFecha ? '1' : ''}">${(rec.freq === 'fechas' && rec.fechas?.length ? E.fechasDe(rec) : [rec.inicio || state.hoy, '']).map((f, i) => filaFecha(f, i, !!labels.montoPorFecha, rec.montos?.[f])).join('')}</div>
       <button type="button" class="btn sm" data-fecha-add>+ Agregar otra fecha</button>
+      <p class="fechas-resumen small" aria-live="polite"></p>
       <p class="ferr" hidden></p>
     </div>
     <div class="qdays" ${freq === 'quincenal' ? '' : 'hidden'}>
@@ -417,6 +432,9 @@ export function openDialog(title, bodyHTML, onSubmit, { submitLabel = 'Guardar',
   form.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) dlg.close(); clicFechas(form, e); });
   const freq = form.querySelector('[name=freq]');
   if (freq) { freq.addEventListener('change', () => syncRec(form)); syncRec(form); }
+  form.addEventListener('change', (e) => { if (e.target.name === 'fechas_l') resumenFechas(form); });
+  form.addEventListener('input', (e) => { if (e.target.name === 'fechas_l') resumenFechas(form); });
+  resumenFechas(form);
   if (onReady) onReady(form);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
