@@ -305,7 +305,7 @@ export function field(f) {
       input = `<textarea id="${id}" name="${f.name}" rows="${f.rows || 3}" placeholder="${esc(f.placeholder || '')}">${esc(f.value || '')}</textarea>`;
       break;
     default:
-      input = `<input id="${id}" name="${f.name}" type="${f.type}" value="${esc(f.value ?? '')}" ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''} ${f.step ? `step="${f.step}"` : ''} ${req}>`;
+      input = `<input id="${id}" name="${f.name}" type="${f.type}" value="${esc(f.value ?? '')}" ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} ${f.type === 'tel' || f.name === 'tel' ? 'inputmode="tel" autocomplete="tel"' : ''} ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''} ${f.step ? `step="${f.step}"` : ''} ${req}>`;
   }
   return `<div class="field" data-field="${f.name}"><label for="${id}">${esc(f.label)}${f.required ? ' <span aria-hidden="true">*</span>' : ''}</label>${input}${help}<p class="ferr" hidden></p></div>`;
 }

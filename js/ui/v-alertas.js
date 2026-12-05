@@ -2,13 +2,13 @@
  * CERO · Alertas y recordatorios de pago: centro de avisos, anticipación configurable,
  * calendario (.ics y Google Calendar), resumen por WhatsApp y avisos del navegador.
  */
-import { E, state, views, actions, ui, esc, money, fdate, icon, stat, pill, pageHead, tabs, empty, seg, keepScroll, commit, notify , tabsDe } from './core.js';
+import { E, state, views, actions, ui, esc, money, fdate, icon, stat, pill, pageHead, tabs, empty, seg, keepScroll, commit, notify, tabsDe, openSheet, openDialog, field, rText, closeDialog } from './core.js';
 import { buildICS, googleCalendarLink, whatsappText, whatsappLink } from '../ics.js';
 
 
 export function avisosCfg() {
   const a = state.data?.perfil?.avisos || {};
-  return { anticipacion: Number.isInteger(a.anticipacion) ? a.anticipacion : 3, navegador: !!a.navegador };
+  return { anticipacion: Number.isInteger(a.anticipacion) ? a.anticipacion : 3, navegador: !!a.navegador, contactos: Array.isArray(a.contactos) ? a.contactos : [] };
 }
 
 /** Alertas vigentes (se calculan sobre tus datos reales, sin préstamos simulados). */
@@ -81,6 +81,8 @@ views.alertas = () => {
     ${pageHead({ crumb: 'Pagos', title: 'Próximos pagos', sub: 'Lo que tienes que pagar y cuándo, con tiempo para no generar recargos.', actions: `<a class="btn sm" href="#calendario">${icon('calendar', 16)} Ver en calendario</a>` })}
     ${tabsDe('alertas')}
     ${siguiente(al)}
+    <section class="card compartir-card"><div class="row-between"><div><strong>Resumen de tus pagos</strong><p class="small muted">Los de hoy, la semana o el mes, listo para mandarte o mandárselo a quien quieras.</p></div>
+      <button class="btn primary" data-act="resumen-pagos">Enviar resumen</button></div></section>
     ${resumenTiles(s, (k) => de(k, true), cfg)}
     ${al.length ? '' : `<div class="card">${empty('Sin pagos en los próximos 30 días.', 'Cuando agregues deudas, aquí verás cada pago con anticipación.')}</div>`}
     ${grupo('Vencidos: confirma o paga hoy', de('vencido'), 'Pagos cuya fecha ya pasó y no marcaste como pagados.')}
@@ -103,11 +105,94 @@ views.alertas = () => {
         <p class="small">Agrega todos tus pagos de los próximos 12 meses a tu calendario, con un aviso ${cfg.anticipacion} ${cfg.anticipacion === 1 ? 'día' : 'días'} antes y otro el mismo día a las 9:00. Así te avisa tu teléfono aunque no abras CERO.</p>
         <div class="stack">
           <button class="btn primary" data-act="descargar-ics">${icon('backup', 18)} Descargar calendario (.ics)</button>
-          <a class="btn" href="${esc(whatsappLink(txt))}" target="_blank" rel="noopener">Enviarme el resumen por WhatsApp</a>
+          <button class="btn" data-act="resumen-pagos">Enviar resumen por WhatsApp</button>
         </div>
         <p class="tiny">El archivo .ics se abre con Google Calendar, Calendario de iPhone u Outlook. Si cambias tus deudas, descárgalo de nuevo. También puedes agregar un pago suelto con el ícono de calendario de cada fila.</p>
       </section>
     </div>`;
+};
+
+/* ------------------------- Resumen para compartir ------------------------- */
+
+const PERIODOS_RES = [['hoy', 'Hoy', 0], ['semana', 'Esta semana', 6], ['quince', '15 días', 14], ['mes', '30 días', 30]];
+
+/** Texto claro para WhatsApp: vencidos primero, luego por día, con total y aviso si no alcanza. */
+export function textoResumen(per = 'semana') {
+  const [, nombre, dias] = PERIODOS_RES.find((p) => p[0] === per) || PERIODOS_RES[1];
+  const al = alertas();
+  const venc = al.filter((a) => a.nivel === 'vencido');
+  const prox = al.filter((a) => a.nivel !== 'vencido' && a.dias <= dias);
+  const nombreU = (state.data.perfil.nombre || '').split(' ')[0];
+  const titulo = per === 'hoy' ? `pagos de hoy (${fdate(state.hoy, true)})` : `pagos de ${nombre.toLowerCase()} (${fdate(state.hoy)} al ${fdate(E.addDays(state.hoy, dias))})`;
+  const L = [`*CERO · ${titulo.charAt(0).toUpperCase() + titulo.slice(1)}*${nombreU ? ` — ${nombreU}` : ''}`];
+  if (venc.length) {
+    L.push('', '⚠️ *Vencidos (pagar cuanto antes):*');
+    venc.forEach((a) => L.push(`• ${a.alias}: ${money(a.monto)} (venció el ${fdate(a.fecha)})`));
+  }
+  if (prox.length) {
+    const porDia = new Map();
+    prox.forEach((a) => { if (!porDia.has(a.fecha)) porDia.set(a.fecha, []); porDia.get(a.fecha).push(a); });
+    for (const [f, xs] of porDia) {
+      L.push('', `📅 *${f === state.hoy ? 'Hoy' : f === E.addDays(state.hoy, 1) ? 'Mañana' : fdate(f, true)}*`);
+      xs.forEach((a) => L.push(`• ${a.alias}: ${money(a.monto)}${a.alcanza === false ? ' ❗ no alcanza ese día' : ''}`));
+    }
+  }
+  if (!venc.length && !prox.length) L.push('', per === 'hoy' ? '✅ Hoy no hay pagos de deudas.' : `✅ No hay pagos de deudas en ${nombre.toLowerCase()}.`);
+  const total = [...venc, ...prox].reduce((a, x) => a + x.monto, 0);
+  if (total) L.push('', `*Total: ${money(total)}* en ${venc.length + prox.length} ${venc.length + prox.length === 1 ? 'pago' : 'pagos'}`);
+  if (state.proj?.ok) L.push(`Dinero hoy: ${money(state.proj.liquidoHoy)}`);
+  if (prox.some((a) => a.alcanza === false)) L.push('❗ Hay pagos en los que no alcanza el dinero: hay que prever.');
+  L.push('', 'Pagar a tiempo evita recargos.');
+  return L.join('\n');
+}
+
+const telWa = (t) => { const d = String(t || '').replace(/\D/g, ''); return d.length === 10 ? `52${d}` : d; };
+const linkWa = (txt, tel = '') => `https://wa.me/${tel ? telWa(tel) : ''}?text=${encodeURIComponent(txt)}`;
+
+actions['resumen-pagos'] = () => {
+  const per = state.resumenPer || 'semana';
+  const txt = textoResumen(per);
+  const cfg = avisosCfg();
+  openSheet('Resumen de pagos', `
+    <div class="chips res-chips">${PERIODOS_RES.map(([k, l]) => `<button type="button" class="chip ${k === per ? 'on' : ''}" data-act="resumen-per" data-v="${k}">${l}</button>`).join('')}</div>
+    <pre class="res-preview">${esc(txt.replace(/\*/g, ''))}</pre>
+    <div class="stack">
+      ${cfg.contactos.map((c) => `<a class="btn primary" href="${esc(linkWa(txt, c.tel))}" target="_blank" rel="noopener">Enviar a ${esc(c.nombre)}</a>`).join('')}
+      <a class="btn ${cfg.contactos.length ? '' : 'primary'}" href="${esc(linkWa(txt))}" target="_blank" rel="noopener">Enviar por WhatsApp (elegir a quién)</a>
+      <div class="row-wrap"><button type="button" class="btn ghost" data-act="resumen-copiar">Copiar texto</button>${'share' in navigator ? '<button type="button" class="btn ghost" data-act="resumen-compartir">Compartir…</button>' : ''}</div>
+    </div>
+    <p class="eyebrow">A quién se lo mandas seguido</p>
+    ${cfg.contactos.length ? `<ul class="plain">${cfg.contactos.map((c) => `<li class="row-between"><span>${esc(c.nombre)} <span class="muted small">${esc(c.tel)}</span></span><button type="button" class="link danger-t" data-act="resumen-quitar" data-id="${esc(c.id)}">Quitar</button></li>`).join('')}</ul>` : '<p class="small muted">Guarda el WhatsApp de tu pareja o de quien te ayude, para mandárselo con un toque.</p>'}
+    ${cfg.contactos.length < 3 ? '<button type="button" class="btn sm" data-act="resumen-contacto">+ Agregar contacto</button>' : ''}`, { eyebrow: 'Pagos' });
+};
+actions['resumen-per'] = (b) => { state.resumenPer = b.dataset.v; actions['resumen-pagos'](); };
+actions['resumen-copiar'] = async () => {
+  const txt = textoResumen(state.resumenPer || 'semana');
+  try { await navigator.clipboard.writeText(txt); await notify('Resumen copiado. Pégalo donde quieras.'); }
+  catch { await notify('No se pudo copiar automáticamente. Mantén presionado el texto del resumen para copiarlo.'); }
+};
+actions['resumen-compartir'] = async () => {
+  try { await navigator.share({ title: 'Resumen de pagos', text: textoResumen(state.resumenPer || 'semana') }); } catch { /* cancelado */ }
+};
+actions['resumen-contacto'] = () => openDialog('Agregar contacto', `
+  ${field({ name: 'nombre', label: 'Nombre', type: 'text', required: true, placeholder: 'Por ejemplo: Yaneth' })}
+  ${field({ name: 'tel', label: 'WhatsApp (10 dígitos)', type: 'text', required: true, placeholder: '667 123 4567', help: 'Número de México a 10 dígitos. Si es de otro país, escríbelo con su clave.' })}`,
+(fd, errs) => {
+  const nombre = rText(fd, 'nombre', errs, true);
+  const tel = String(fd.get('tel') || '').trim();
+  const dig = tel.replace(/\D/g, '');
+  if (dig.length < 10 || dig.length > 15) errs.tel = 'Escribe un número válido (10 dígitos en México).';
+  if (Object.keys(errs).length) return false;
+  const cfg = avisosCfg();
+  state.data.perfil.avisos = { ...(state.data.perfil.avisos || {}), contactos: [...cfg.contactos, { id: `c${Date.now().toString(36)}`, nombre, tel }].slice(0, 3) };
+  commit('contacto_resumen', { nombre });
+  setTimeout(() => actions['resumen-pagos'](), 0);
+}, { submitLabel: 'Guardar' });
+actions['resumen-quitar'] = (b) => {
+  const cfg = avisosCfg();
+  state.data.perfil.avisos = { ...(state.data.perfil.avisos || {}), contactos: cfg.contactos.filter((c) => c.id !== b.dataset.id) };
+  commit('quitar_contacto_resumen', {});
+  setTimeout(() => actions['resumen-pagos'](), 0);
 };
 
 /* ------------------------------ Acciones ------------------------------ */

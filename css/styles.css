@@ -868,3 +868,10 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
   .con-flotante > .toast { margin-right: 48px; }
 }
 @media (min-width: 900px) { .con-flotante > .page-head .ph-text { padding-right: 56px; } }
+.res-chips { margin-bottom: .6rem; }
+.res-preview { white-space: pre-wrap; font: .86rem/1.45 Inter, sans-serif; background: var(--papel-2, var(--soft)); border: 1px solid var(--borde); border-radius: 12px; padding: .8rem; max-height: 42vh; overflow: auto; margin: 0 0 .8rem; user-select: text; }
+.compartir-card .row-between { gap: .8rem; align-items: center; }
+.compartir-card .btn { flex: none; }
+.flotante .fl-res { appearance: none; border: 0; display: flex; align-items: center; gap: .4rem; min-height: 36px; padding: 0 .65rem 0 .5rem; border-radius: 10px; background: transparent; color: var(--muted); font: 500 .8rem Inter, sans-serif; cursor: pointer; white-space: nowrap; }
+.flotante .fl-res:hover { background: color-mix(in srgb, var(--pri) 7%, transparent); color: var(--tinta); }
+.res-chips { flex-wrap: nowrap; overflow-x: auto; } .res-chips .chip { flex: none; min-height: 40px; padding: .3rem .85rem; }
