@@ -331,9 +331,9 @@ export const TIPOS_TRANSACCION = {
 
 /** Categorías del registro rápido: [ícono, nombre]. */
 export const CATEGORIAS_DIA = {
-  super: ['🛒', 'Súper'], comida_fuera: ['🍽️', 'Comida fuera'], tiendita: ['🏪', 'Tiendita'], antojos: ['🍩', 'Antojos'],
+  super: ['🛒', 'Súper'], comida_fuera: ['🍽️', 'Comida fuera / restaurante'], tiendita: ['🏪', 'Tiendita'], antojos: ['🍩', 'Antojos'],
   transporte: ['🚗', 'Transporte / gasolina'], entretenimiento: ['🎬', 'Entretenimiento'], suscripciones: ['📺', 'Suscripciones'],
-  celular: ['📱', 'Celular / internet'], salud: ['💊', 'Salud'], hogar: ['🏠', 'Hogar'], ropa: ['👕', 'Ropa y cuidado personal'],
+  celular: ['📱', 'Recarga / celular'], salud: ['💊', 'Salud'], hogar: ['🏠', 'Hogar'], ropa: ['👕', 'Ropa y cuidado personal'],
   regalos: ['🎁', 'Regalos'], mascotas: ['🐾', 'Mascotas'], negocio: ['💼', 'Negocio'], otro: ['✳️', 'Otro'],
 };
 /** Qué gastos planeados pueden ser el «sobre» de cada categoría del día (para sugerirlo). */
