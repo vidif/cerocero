@@ -552,7 +552,7 @@ export function project(data, { escenario = 'conservador', hoy, extender = false
 
   for (const d of deudas) {
     if (d.calendario !== 'tabla' && (!Number.isInteger(d.cuota) || d.cuota <= 0)) advertencias.push(`"${d.alias}" no tiene cuota registrada: no se incluye en el calendario.`);
-    if (d.saldoCapital === null || d.saldoCapital === undefined) advertencias.push(`"${d.alias}": saldo de capital desconocido (se proyectan cuotas, no capital).`);
+    if ((d.saldoCapital === null || d.saldoCapital === undefined) && !d.simulado) advertencias.push(`"${d.alias}": no sabemos cuánto debes de capital. Se calculan sus pagos, pero si quieres verlo, escríbelo en la deuda → Editar → «Saldo de capital».`);
   }
   for (const d of indefinidas) {
     if (d.calendario === 'revolvente') {
@@ -902,7 +902,7 @@ export const ESTADOS_CREDITO = {
 
 /** Convierte un préstamo posible en una deuda "simulada" (mismo calendario). */
 function creditAsDebt(c) {
-  return { id: `cred:${c.id}`, alias: `${c.proveedor} (préstamo simulado)`, tipo: 'credito_simulado', calendario: 'recurrente', cuota: c.cuota, rec: c.rec, saldoCapital: null, simulado: true };
+  return { id: `cred:${c.id}`, alias: `${c.proveedor} (préstamo simulado)`, tipo: 'credito_simulado', calendario: 'recurrente', cuota: c.cuota, rec: c.rec, saldoCapital: Number.isInteger(c.montoRecibido) && c.montoRecibido > 0 ? c.montoRecibido : null, simulado: true };
 }
 
 /**
