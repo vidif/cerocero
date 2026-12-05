@@ -41,6 +41,12 @@ ui.render = () => {
 };
 
 /** Pestañas deslizables: la activa siempre a la vista y una sombra indica que hay más. */
+/** Al bajar en la pantalla, los accesos flotantes se compactan para no tapar el contenido. */
+window.addEventListener('scroll', () => {
+  const f = document.querySelector('.flotante');
+  if (f) f.classList.toggle('mini', window.scrollY > 60);
+}, { passive: true });
+
 function pestanas() {
   for (const t of document.querySelectorAll('.tabs')) {
     const on = t.querySelector('a.on');
