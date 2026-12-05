@@ -247,7 +247,9 @@ export function debtInstallments(debt, desde, hasta) {
       .map((r) => ({ fecha: r.fecha, monto: r.monto }));
   }
   if (!Number.isInteger(debt.cuota) || debt.cuota <= 0) return [];
-  return expandRecurrence(debt.rec, desde, hasta).map((fecha) => ({ fecha, monto: debt.cuota }));
+  // En «Fechas que yo elijo» una fecha puede tener su propio monto (por ejemplo, un primer pago distinto).
+  const propio = debt.rec?.freq === 'fechas' ? (debt.rec.montos || {}) : {};
+  return expandRecurrence(debt.rec, desde, hasta).map((fecha) => ({ fecha, monto: Number.isInteger(propio[fecha]) && propio[fecha] > 0 ? propio[fecha] : debt.cuota }));
 }
 
 /** Última cuota de la deuda; null si es indefinida. */

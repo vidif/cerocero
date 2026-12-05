@@ -147,7 +147,7 @@ function dlgDeuda(x = {}) {
       ${field({ name: 'sinIva', label: 'Mi tarjeta no cobra IVA sobre intereses', type: 'checkbox', value: x.sinIva })}</div>
     <div class="cal-rec">
       ${field({ name: 'cuota', label: 'Monto de cada pago', type: 'money', value: x.cuota, help: 'En tarjeta revolvente: lo que vas a pagar cada mes (no el mínimo, si puedes más).' })}
-      ${recFields(x.rec, { legend: 'Calendario de pagos', inicio: 'Próximo pago', veces: 'Pagos restantes', nota: 'Indica pagos restantes o fecha final; sin eso no hay fecha de libertad.' })}
+      ${recFields(x.rec, { legend: 'Calendario de pagos', inicio: 'Próximo pago', veces: 'Pagos restantes', nota: 'Indica pagos restantes o fecha final; sin eso no hay fecha de libertad.', montoPorFecha: true })}
     </div>
     <div class="cal-tabla">${field({ name: 'tabla', label: 'Una línea por pago: fecha, monto', type: 'textarea', rows: 5, value: tablaTxt, placeholder: '2027-01-15, 1500\n2027-02-15, 1500' })}</div>
     ${field({ name: 'recargo', label: 'Recargo por pago tardío (opcional)', type: 'money', value: x.recargo, help: 'Lo que te cobran si pagas después de la fecha. Aparece en tus alertas para que no se te pase.' })}

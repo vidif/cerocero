@@ -51,7 +51,8 @@ const isStr = (v) => typeof v === 'string';
 const okRec = (r) => r && FRECUENCIAS[r.freq] !== undefined && isValidISO(r.inicio)
   && (r.fin === undefined || r.fin === null || r.fin === '' || isValidISO(r.fin))
   && (r.veces === undefined || r.veces === null || (isInt(r.veces) && r.veces > 0))
-  && (r.freq !== 'fechas' || (Array.isArray(r.fechas) && r.fechas.length > 0 && r.fechas.length <= 500 && r.fechas.every(isValidISO)));
+  && (r.freq !== 'fechas' || (Array.isArray(r.fechas) && r.fechas.length > 0 && r.fechas.length <= 500 && r.fechas.every(isValidISO)))
+  && (r.montos === undefined || (r.montos && typeof r.montos === 'object' && Object.entries(r.montos).every(([f, m]) => isValidISO(f) && isInt(m) && m > 0)));
 
 /** Valida un dataset completo (para importar). Devuelve { ok, errores[] }. */
 export function validateDataset(d) {

@@ -260,7 +260,7 @@ export function field(f) {
   return `<div class="field" data-field="${f.name}"><label for="${id}">${esc(f.label)}${f.required ? ' <span aria-hidden="true">*</span>' : ''}</label>${input}${help}<p class="ferr" hidden></p></div>`;
 }
 
-const filaFecha = (f, i) => `<div class="fecha-row"><input type="date" name="fechas_l" value="${f || ''}" aria-label="Fecha ${i + 1}"><button type="button" class="icon-btn" data-fecha-del aria-label="Quitar esta fecha">${icon('close')}</button></div>`;
+const filaFecha = (f, i, conMonto = false, m = null) => `<div class="fecha-row"><input type="date" name="fechas_l" value="${f || ''}" aria-label="Fecha ${i + 1}">${conMonto ? `<span class="money-in fecha-monto"><span aria-hidden="true">$</span><input name="fechas_m" inputmode="decimal" placeholder="Igual" value="${Number.isInteger(m) ? (m / 100).toFixed(2) : ''}" aria-label="Monto del pago ${i + 1} (vacío = el mismo)"></span>` : ''}<button type="button" class="icon-btn" data-fecha-del aria-label="Quitar esta fecha">${icon('close')}</button></div>`;
 
 /** Muestra u oculta las partes del calendario según la frecuencia (y si es tarjeta revolvente). */
 export function syncRec(form, { revolvente = false } = {}) {
@@ -283,12 +283,12 @@ function clicFechas(form, e) {
   if (add) {
     const filas = lista.querySelectorAll('.fecha-row');
     if (filas.length >= 120) return;
-    lista.insertAdjacentHTML('beforeend', filaFecha('', filas.length));
+    lista.insertAdjacentHTML('beforeend', filaFecha('', filas.length, lista.dataset.monto === '1'));
     lista.lastElementChild.querySelector('input').focus();
   } else if (lista.querySelectorAll('.fecha-row').length > 1) {
     del.closest('.fecha-row').remove();
   } else {
-    del.closest('.fecha-row').querySelector('input').value = '';
+    del.closest('.fecha-row').querySelectorAll('input').forEach((x) => { x.value = ''; });
   }
 }
 
@@ -298,8 +298,8 @@ export function recFields(rec = {}, labels = {}) {
     ${field({ name: 'freq', label: 'Frecuencia', type: 'select', options: E.FRECUENCIAS, value: freq })}
     ${field({ name: 'inicio', label: labels.inicio || 'Primera fecha', type: 'date', value: rec.inicio || state.hoy, required: true })}
     <div class="fechas-custom field" data-field="fechas" ${freq === 'fechas' ? '' : 'hidden'}>
-      <p class="small">Escribe cada fecha en que se paga. El monto es el mismo en todas; lo capturas una sola vez.</p>
-      <div class="fechas-lista">${(rec.freq === 'fechas' && rec.fechas?.length ? E.fechasDe(rec) : [rec.inicio || state.hoy, '']).map((f, i) => filaFecha(f, i)).join('')}</div>
+      <p class="small">${labels.montoPorFecha ? 'Escribe cada fecha en que se paga. Todas usan el monto de arriba; si algún pago es distinto, escribe su monto al lado.' : 'Escribe cada fecha en que se paga. El monto es el mismo en todas; lo capturas una sola vez.'}</p>
+      <div class="fechas-lista" data-monto="${labels.montoPorFecha ? '1' : ''}">${(rec.freq === 'fechas' && rec.fechas?.length ? E.fechasDe(rec) : [rec.inicio || state.hoy, '']).map((f, i) => filaFecha(f, i, !!labels.montoPorFecha, rec.montos?.[f])).join('')}</div>
       <button type="button" class="btn sm" data-fecha-add>+ Agregar otra fecha</button>
       <p class="ferr" hidden></p>
     </div>
@@ -351,10 +351,21 @@ export function rNum(fd, k, errs, { min = 0, max = 1000, required = false } = {}
 export function rRec(fd, errs) {
   const freq = fd.get('freq');
   if (freq === 'fechas') {
-    const fechas = [...new Set(fd.getAll('fechas_l').map(String).filter(E.isValidISO))].sort();
+    const fs = fd.getAll('fechas_l').map(String);
+    const ms = fd.getAll('fechas_m').map((x) => String(x).trim());
+    const montos = {};
+    fs.forEach((f, i) => {
+      if (!E.isValidISO(f) || !ms[i]) return;
+      const c = E.toCents(ms[i]);
+      if (c === null || c <= 0) errs.fechas = `El monto del pago del ${f.split('-').reverse().join('/')} no es válido.`;
+      else if (montos[f] === undefined) montos[f] = c;
+    });
+    const fechas = [...new Set(fs.filter(E.isValidISO))].sort();
     if (!fechas.length) { errs.fechas = 'Agrega al menos una fecha.'; return { freq, inicio: state.hoy, fechas: [] }; }
     if (fechas.length > 120) errs.fechas = 'Máximo 120 fechas.';
-    return { freq, inicio: fechas[0], fechas };
+    const rec = { freq, inicio: fechas[0], fechas };
+    if (Object.keys(montos).length) rec.montos = montos;
+    return rec;
   }
   const rec = { freq, inicio: rDate(fd, 'inicio', errs, true) };
   if (freq !== 'unica') {

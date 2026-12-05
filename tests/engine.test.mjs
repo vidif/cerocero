@@ -490,3 +490,16 @@ test('frecuencia "fechas": el mismo monto en fechas que elige el usuario', async
   d.deudas[0].rec.fechas = [];
   assert.equal(S2.validateDataset(d).ok, false);
 });
+
+test('"fechas" con un monto distinto en una fecha (primer pago diferente)', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const rec = { freq: 'fechas', inicio: '2026-12-10', fechas: ['2026-12-10', '2027-01-07', '2027-02-04', '2027-03-04'], montos: { '2026-12-10': 15600 } };
+  const deuda = { id: 'p', alias: 'Préstamo', calendario: 'recurrente', cuota: 15400, rec };
+  assert.deepEqual(E2.debtInstallments(deuda, '2026-01-01', '2028-01-01').map((x) => x.monto), [15600, 15400, 15400, 15400]);
+  assert.equal(E2.debtPendingTotal(deuda, '2026-12-01'), 15600 + 15400 * 3);
+  const d = S2.emptyDataset(); d.deudas.push(deuda);
+  assert.equal(S2.validateDataset(d).ok, true);
+  d.deudas[0].rec.montos = { '2026-12-10': -5 };
+  assert.equal(S2.validateDataset(d).ok, false);
+});
