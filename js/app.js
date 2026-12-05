@@ -14,11 +14,12 @@ import './ui/v-dinero.js';
 import './ui/v-deudas.js';
 import './ui/v-plan.js';
 import './ui/v-calendario.js';
+import './ui/v-diario.js';
 import { formConsulta } from './ui/v-consulta.js';
 forms.consulta = formConsulta;
 import { revisarAvisos } from './ui/v-alertas.js';
 
-const RUTAS = ['admin', 'inicio', 'consulta', 'alertas', 'informe', 'ingresos', 'vida', 'deudas', 'prestamos', 'calendario', 'agenda', 'metas', 'misiones', 'perfil'];
+const RUTAS = ['admin', 'diario', 'inicio', 'consulta', 'alertas', 'informe', 'ingresos', 'vida', 'deudas', 'prestamos', 'calendario', 'agenda', 'metas', 'misiones', 'perfil'];
 const ALIAS = { fecha: 'consulta', gastos: 'vida', ajustes: 'perfil', creditos: 'prestamos', avisos: 'alertas', recordatorios: 'alertas', almanaque: 'calendario' };
 
 function route() {

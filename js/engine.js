@@ -324,7 +324,130 @@ export const TIPOS_TRANSACCION = {
   gasto_imprevisto: { etiqueta: 'Gasto imprevisto', signo: -1, cuentaParaMision: false },
   financiamiento: { etiqueta: 'Dinero prestado (financiamiento)', signo: 1, cuentaParaMision: false },
   pago_deuda: { etiqueta: 'Pago de deuda realizado', signo: -1, cuentaParaMision: false },
+  gasto_dia: { etiqueta: 'Gasto del día', signo: -1, cuentaParaMision: false },
 };
+
+/* ----------------------------- Gastos del día ----------------------------- */
+
+/** Categorías del registro rápido: [ícono, nombre]. */
+export const CATEGORIAS_DIA = {
+  super: ['🛒', 'Súper'], comida_fuera: ['🍽️', 'Comida fuera'], tiendita: ['🏪', 'Tiendita'], antojos: ['🍩', 'Antojos'],
+  transporte: ['🚗', 'Transporte / gasolina'], entretenimiento: ['🎬', 'Entretenimiento'], suscripciones: ['📺', 'Suscripciones'],
+  celular: ['📱', 'Celular / internet'], salud: ['💊', 'Salud'], hogar: ['🏠', 'Hogar'], ropa: ['👕', 'Ropa y cuidado personal'],
+  regalos: ['🎁', 'Regalos'], mascotas: ['🐾', 'Mascotas'], negocio: ['💼', 'Negocio'], otro: ['✳️', 'Otro'],
+};
+/** Qué gastos planeados pueden ser el «sobre» de cada categoría del día (para sugerirlo). */
+export const SOBRE_SUGERIDO = {
+  super: ['alimentacion'], comida_fuera: ['discrecional'], tiendita: ['alimentacion'], antojos: ['discrecional'],
+  transporte: ['transporte'], entretenimiento: ['discrecional'], suscripciones: ['servicios', 'discrecional'], celular: ['servicios'],
+  salud: ['salud'], hogar: ['vivienda', 'mantenimiento'], ropa: ['discrecional'], regalos: ['discrecional'], mascotas: ['dependientes'], negocio: ['negocio'], otro: [],
+};
+
+const gastosDia = (data) => (data.transacciones || []).filter((t) => t.tipo === 'gasto_dia' && isValidISO(t.fecha) && Number.isInteger(t.monto) && t.monto > 0);
+
+/** Gasto planeado al que se carga un gasto del día (solo si sigue activo). */
+function sobreDe(data, t) {
+  if (!t.gastoId) return null;
+  const g = (data.gastos || []).find((x) => x.id === t.gastoId);
+  return g && !g.archivado ? g : null;
+}
+
+/**
+ * Periodo («ventana») del sobre que contiene una fecha: desde la ocurrencia planeada más reciente
+ * hasta el día antes de la siguiente. Por ejemplo, súper semanal del sábado al viernes.
+ */
+export function ventanaSobre(g, fecha) {
+  // Lo que gastas cuenta contra la siguiente fecha planeada (ese día o después):
+  // por ejemplo, lo del súper del martes sale del súper planeado para el sábado.
+  const occ = expandRecurrence(g.rec, addDays(fecha, -400), addDays(fecha, 400));
+  let previa = null;
+  for (const f of occ) {
+    if (f >= fecha) return { desde: previa ? addDays(previa, 1) : null, hasta: f };
+    previa = f;
+  }
+  return null;
+}
+
+/**
+ * Lo que te pasaste de cada sobre: la parte de los gastos del día que excede lo planeado en su periodo.
+ * Un gasto del día cargado a un sobre no se resta otra vez; solo su excedente afecta tu dinero.
+ * Si el gasto cae antes de la primera fecha planeada, cuenta completo.
+ */
+export function excesosSobres(data, desde = '1900-01-01', hasta = '2999-12-31') {
+  const nivel = data.perfil?.nivelPresupuesto || 'habitual';
+  const porSobre = new Map();
+  for (const t of gastosDia(data)) {
+    const g = sobreDe(data, t);
+    if (!g || !transactionApplies(t, data.perfil)) continue;
+    if (!porSobre.has(g.id)) porSobre.set(g.id, { g, txs: [] });
+    porSobre.get(g.id).txs.push(t);
+  }
+  const out = [];
+  for (const { g, txs } of porSobre.values()) {
+    const planeado = budgetAmount(g, nivel);
+    const usado = new Map();
+    txs.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.creado || '') < (b.creado || '') ? -1 : 1));
+    for (const t of txs) {
+      const v = ventanaSobre(g, t.fecha);
+      const k = v ? v.hasta : 'fuera';
+      const antes = usado.get(k) || 0;
+      const despues = antes + t.monto;
+      usado.set(k, despues);
+      const tope = v ? planeado : 0;
+      const exceso = Math.max(0, despues - Math.max(tope, antes));
+      if (exceso > 0 && t.fecha >= desde && t.fecha <= hasta) {
+        out.push({ fecha: t.fecha, monto: -exceso, tipo: 'real', refId: t.id, txId: t.id, etiqueta: `Te pasaste en ${g.nombre}`, real: true, gastoDia: true });
+      }
+    }
+  }
+  return out;
+}
+
+/** Cuánto llevas usado de un sobre en el periodo que contiene `fecha`. */
+export function estadoSobre(data, g, fecha) {
+  const v = ventanaSobre(g, fecha);
+  const planeado = budgetAmount(g, data.perfil?.nivelPresupuesto || 'habitual');
+  if (!v) return { planeado, usado: 0, queda: planeado, ventana: null };
+  const usado = gastosDia(data).filter((t) => t.gastoId === g.id && transactionApplies(t, data.perfil) && ventanaSobre(g, t.fecha)?.hasta === v.hasta).reduce((a, t) => a + t.monto, 0);
+  return { planeado, usado, queda: planeado - usado, ventana: v };
+}
+
+/** Resumen de gastos del día en un periodo: total, dentro y fuera de plan, y por categoría. */
+export function resumenGastosDia(data, desde, hasta) {
+  const txs = gastosDia(data).filter((t) => t.fecha >= desde && t.fecha <= hasta);
+  const excesos = excesosSobres(data, desde, hasta);
+  const excesoTotal = excesos.reduce((a, e) => a - e.monto, 0);
+  const sinSobre = txs.filter((t) => !sobreDe(data, t)).reduce((a, t) => a + t.monto, 0);
+  const total = txs.reduce((a, t) => a + t.monto, 0);
+  const porCat = new Map();
+  for (const t of txs) porCat.set(t.categoria || 'otro', (porCat.get(t.categoria || 'otro') || 0) + t.monto);
+  const dias = new Set(txs.map((t) => t.fecha)).size;
+  return {
+    total, fueraDePlan: sinSobre + excesoTotal, dentroDePlan: total - sinSobre - excesoTotal, excesos: excesoTotal,
+    porCategoria: [...porCat.entries()].map(([categoria, monto]) => ({ categoria, monto })).sort((a, b) => b.monto - a.monto),
+    movimientos: txs.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (a.creado || '') < (b.creado || '') ? 1 : -1)),
+    diasConRegistro: dias, numero: txs.length,
+  };
+}
+
+/**
+ * Cuánto movió tu plan lo que gastaste fuera de plan en un periodo:
+ * compara tu proyección real contra la misma sin esos gastos.
+ */
+export function impactoGastosDia(data, { escenario = 'conservador', hoy, desde, hasta }) {
+  const sin = { ...data, transacciones: (data.transacciones || []).filter((t) => !(t.tipo === 'gasto_dia' && t.fecha >= desde && t.fecha <= hasta)) };
+  const con = project(data, { escenario, hoy });
+  const base = project(sin, { escenario, hoy });
+  if (!con.ok || !base.ok) return null;
+  // La fecha que se mueve con el gasto diario es el día en que dejas de estar en números rojos.
+  const rCon = milestones(con)?.recuperacion || null, rBase = milestones(base)?.recuperacion || null;
+  return {
+    diasRecorrida: rCon && rBase ? daysBetween(rBase, rCon) : (rCon && !rBase ? null : 0),
+    recuperacionCon: rCon, recuperacionSin: rBase, entraEnRojo: !!(rCon && !rBase && con.faltanteMaximo > 0 && !(base.faltanteMaximo > 0)),
+    faltanteExtra: Math.max(0, (con.faltanteMaximo || 0) - (base.faltanteMaximo || 0)),
+    libreMenos: Math.max(0, (base.libreHoy || 0) - (con.libreHoy || 0)),
+  };
+}
 
 /** Claves "deuda|fecha programada" de las cuotas que ya registraste como pagadas. */
 export function paidKeys(data) {
@@ -384,9 +507,12 @@ export function buildEvents(data, desde, hasta, escenario) {
   for (const t of data.transacciones || []) {
     const def = TIPOS_TRANSACCION[t.tipo];
     if (!def || !transactionApplies(t, data.perfil) || t.fecha > hasta) continue;
+    // Un gasto del día cargado a un sobre planeado no se resta otra vez: solo su excedente (abajo).
+    if (t.tipo === 'gasto_dia' && sobreDe(data, t)) continue;
     const esPago = t.tipo === 'pago_deuda';
     ev.push({ fecha: t.fecha, monto: def.signo * Math.abs(t.monto), tipo: esPago ? 'deuda' : 'real', refId: esPago ? t.debtId : t.id, txId: t.id, etiqueta: esPago ? `Pagado: ${t.nota || 'cuota'}` : (t.nota || def.etiqueta), real: true });
   }
+  for (const x of excesosSobres(data, desde, hasta)) ev.push(x);
   return ev;
 }
 

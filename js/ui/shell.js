@@ -47,7 +47,7 @@ function franja(route, al) {
 /** Accesos rápidos flotantes (prueba): Deudas, Ingresos y Gastos en cualquier pantalla menos Perfil. */
 const ACCESOS = [['deudas', 'Deudas', 'debt'], ['ingresos', 'Ingresos', 'income'], ['vida', 'Gastos', 'life']];
 function flotante(route) {
-  return `<nav class="flotante" aria-label="Accesos rápidos">${ACCESOS.map(([r, l, i]) => `<a href="#${r}" class="${r === route ? 'on' : ''}" ${r === route ? 'aria-current="page"' : ''}>${icon(i, 18)}<span>${l}</span></a>`).join('')}</nav>`;
+  return `<nav class="flotante" aria-label="Accesos rápidos"><button type="button" class="fl-gasto" data-act="gasto-rapido">${icon('plus', 18)}<span>Gasto</span></button>${ACCESOS.map(([r, l, i]) => `<a href="#${r}" class="${r === route ? 'on' : ''}" ${r === route ? 'aria-current="page"' : ''}>${icon(i, 18)}<span>${l}</span></a>`).join('')}</nav>`;
 }
 
 export function shell(route, content) {
@@ -75,7 +75,7 @@ export function shell(route, content) {
         <a class="bell ${urgentes ? 'has' : ''}" href="#alertas" aria-label="Pagos${urgentes ? `: ${urgentes} urgentes` : ''}">${icon('bell', 22)}${urgentes ? `<span class="badge-n">${urgentes > 9 ? '9+' : urgentes}</span>` : ''}</a>
         <a class="avatar sm" href="#perfil" aria-label="Perfil y ajustes">${esc(iniciales(state.data?.perfil?.nombre))}</a>
       </header>
-      <main id="main" class="page ${sec.id !== 'perfil' ? 'con-flotante' : ''}">${franja(route, al)}${content}</main>
+      <main id="main" class="page ${sec.id !== 'perfil' ? 'con-flotante' : ''}">${franja(route, al)}${state.cambio && route !== 'inicio' ? `<div class="toast" role="status"><strong>Listo:</strong> ${esc(state.cambio.texto)} <button class="link" data-act="cerrar-cambio" aria-label="Cerrar">×</button></div>` : ''}${content}</main>
       ${sec.id !== 'perfil' ? flotante(route) : ''}
     </div>
   </div>

@@ -520,3 +520,24 @@ test('recargo en una cuota específica: suma solo a esa cuota', async () => {
   assert.equal(cs[0].recargo, 5000); assert.equal(cs[0].base, 15400);
   assert.equal(cs[1].recargo, undefined);
 });
+
+test('gastos del día: fuera de plan restan completo; dentro de un sobre solo restan si te pasas', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.perfil.fechaInicial = '2026-12-01'; d.perfil.saldoInicial = 1000000; d.perfil.nivelPresupuesto = 'habitual';
+  d.gastos.push({ id: 'g1', nombre: 'Súper', categoria: 'alimentacion', esencial: true, habitual: 150000, minimo: 150000, rec: { freq: 'semanal', inicio: '2026-12-05' } });
+  const tx = (id, fecha, monto, gastoId = null) => ({ id, tipo: 'gasto_dia', fecha, monto, categoria: 'super', gastoId, creado: `2026-12-05T0${id.length}:00:00Z` });
+  d.transacciones.push(tx('a', '2026-12-06', 100000, 'g1'), tx('bb', '2026-12-08', 80000, 'g1'), tx('ccc', '2026-12-07', 30000));
+  // Sobre semanal: lo del 6 al 12 dic cuenta contra el súper del sábado 12: 1,000 + 800 = 1,800 → se pasó 300
+  const ex = E2.excesosSobres(d);
+  assert.equal(ex.length, 1); assert.equal(ex[0].monto, -30000); assert.equal(ex[0].fecha, '2026-12-08');
+  const st = E2.estadoSobre(d, d.gastos[0], '2026-12-09');
+  assert.deepEqual([st.planeado, st.usado, st.queda], [150000, 180000, -30000]);
+  const r = E2.resumenGastosDia(d, '2026-12-01', '2026-12-31');
+  assert.equal(r.total, 210000); assert.equal(r.fueraDePlan, 30000 + 30000); assert.equal(r.dentroDePlan, 150000);
+  // En la proyección: los 1,000 y 800 del sobre no se restan doble (solo el exceso de 300 y el gasto libre de 300)
+  const ev = E2.buildEvents(d, '2026-12-01', '2026-12-11', 'conservador').filter((e) => e.real);
+  assert.equal(ev.reduce((a, e) => a + e.monto, 0), -60000);
+  assert.equal(S2.validateDataset(d).ok, true);
+});
