@@ -50,6 +50,11 @@ function agendaMeses(p) {
     <div class="cuts">${ms.map((m) => {
       const [y, mm] = m.mes.split('-').map(Number);
       const esUlt = ult && ult.startsWith(m.mes);
+      const pq = E.porQueVida(planData(), { desde: m.desde, hasta: m.hasta, hoy: state.hoy });
+      const porque = pq.razones.length || pq.parcial ? `<div class="porque"><p class="porque-t">¿Por qué cambia el gasto de vida este mes?</p><ul class="plain">
+        ${pq.parcial ? `<li>Solo cuenta del ${fdate(pq.parcial)} a fin de mes: los días anteriores ya pasaron.</li>` : ''}
+        ${pq.razones.slice(0, 4).map((r) => `<li><strong>${esc(r.nombre)}</strong>: ${esc(r.motivo)} · <span class="danger-t">+${money(r.extra)}</span></li>`).join('')}
+      </ul></div>` : '';
       const cuerpo = `${metasDelMes(m.mes)}
         <table class="stmt"><tbody>
           <tr><th scope="row">Saldo al inicio</th><td>${signed(m.inicio)}</td></tr>
@@ -57,6 +62,7 @@ function agendaMeses(p) {
           ${fila('− Vida', m.vida)}${fila(`− Deudas${m.pagosDeuda ? ` (${m.pagosDeuda} pago${m.pagosDeuda > 1 ? 's' : ''})` : ''}`, m.deudas)}${fila('− Compras programadas', m.compras)}${fila('− Movimientos reales', m.otrosMenos)}
           <tr class="tot"><th scope="row">= Cambio del mes</th><td class="${m.neto < 0 ? 'neg' : 'pos'}">${m.neto < 0 ? '−' : '+'}${money(Math.abs(m.neto))}</td></tr>
         </tbody></table>
+        ${porque}
         <p class="tiny">${m.diasFaltante ? `<span class="danger-t">Te falta hasta ${money(m.faltanteMax)}${p.reserva ? ' (incluye tu reserva)' : ''} · ${m.diasFaltante} día${m.diasFaltante > 1 ? 's' : ''} en que no te alcanza</span>` : `Punto más bajo del mes: ${signed(m.minimo)} el ${fdate(m.fechaMinimo)}`}</p>`;
       if (state.vista === 'sencilla') {
         // Una línea por mes; el detalle se abre al tocar.

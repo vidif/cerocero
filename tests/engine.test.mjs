@@ -554,3 +554,17 @@ test('préstamo que deposita y cobra el primer pago el mismo día: el depósito 
   assert.equal(dia.faltante, 0);
   assert.equal(dia.cierre, 2000000);
 });
+
+test('porQueVida: explica meses con 5 semanas y gastos que solo tocan ese mes', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.gastos.push({ id: 'g1', nombre: 'Comida', categoria: 'alimentacion', habitual: 150000, minimo: 150000, rec: { freq: 'semanal', inicio: '2027-01-02' } });
+  d.gastos.push({ id: 'g2', nombre: 'Predial', categoria: 'vivienda', habitual: 300000, minimo: 300000, rec: { freq: 'anual', inicio: '2027-01-20' } });
+  // Enero 2027 tiene 5 sábados (2, 9, 16, 23, 30)
+  const r = E2.porQueVida(d, { desde: '2027-01-01', hasta: '2027-01-31', hoy: '2026-12-06' });
+  assert.equal(r.razones[0].nombre, 'Predial'); assert.equal(r.razones[0].extra, 300000);
+  assert.equal(r.razones[1].nombre, 'Comida'); assert.equal(r.razones[1].extra, 150000);
+  const feb = E2.porQueVida(d, { desde: '2027-02-01', hasta: '2027-02-28', hoy: '2026-12-06' });
+  assert.equal(feb.razones.length, 0);
+});

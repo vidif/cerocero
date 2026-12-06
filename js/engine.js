@@ -1384,3 +1384,29 @@ export function consultaFecha(data, { escenario = 'conservador', hoy, fecha } = 
     escenario: p.escenario,
   };
 }
+
+/**
+ * Por qué el gasto de vida de un mes es distinto a otros meses:
+ * gastos semanales o cada 14 días que caen más veces de lo normal, y gastos
+ * bimestrales, trimestrales, semestrales, anuales o únicos que tocan ese mes.
+ */
+export function porQueVida(data, { desde, hasta, hoy }) {
+  const nivel = data.perfil?.nivelPresupuesto || 'habitual';
+  const out = [];
+  const inicioMes = `${desde.slice(0, 7)}-01`;
+  for (const g of (data.gastos || []).filter((x) => !x.archivado)) {
+    const monto = budgetAmount(g, nivel);
+    if (!monto || !g.rec) continue;
+    const n = expandRecurrence(g.rec, desde, hasta).length;
+    if (!n) continue;
+    const f = g.rec.freq;
+    if (['semanal', 'cada14', 'diaria'].includes(f)) {
+      const normal = f === 'semanal' ? 4 : f === 'cada14' ? 2 : 30;
+      if (desde === inicioMes && n > normal) out.push({ nombre: g.nombre, motivo: `${n} veces este mes (lo normal son ${normal})`, extra: (n - normal) * monto });
+    } else if (['bimestral', 'trimestral', 'semestral', 'anual', 'unica', 'fechas'].includes(f)) {
+      out.push({ nombre: g.nombre, motivo: f === 'unica' ? 'gasto de una sola vez' : `le toca este mes (${FRECUENCIAS[f].split(' (')[0].toLowerCase()})`, extra: n * monto });
+    }
+  }
+  out.sort((a, b) => b.extra - a.extra);
+  return { razones: out, parcial: desde !== inicioMes ? desde : null };
+}
