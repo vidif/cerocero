@@ -381,7 +381,7 @@ actions['credito-a-deuda'] = async (b) => {
   const c = findCred(b.dataset.id);
   if (!await ask(`¿Pasar "${c.proveedor}" a tus deudas? Se agregan sus pagos a tu plan real${c.sustituyeId ? ' y la deuda que liquidaste se marca como liquidada' : ''}. Después concilia tu saldo con el dinero que recibiste.`)) return;
   const now = nowISO();
-  state.data.deudas.push({ id: S.uid('deu'), alias: c.proveedor, acreedor: c.producto || '', tipo: 'personal', calendario: 'recurrente', cuota: c.cuota, rec: { ...c.rec }, saldoCapital: null, tasaTexto: c.tasaTexto || '', notas: `Préstamo recibido el ${c.fechaRecepcion} por ${money(c.montoRecibido)}.`, creado: now, actualizado: now, version: 1 });
+  state.data.deudas.push({ id: S.uid('deu'), alias: c.proveedor, acreedor: c.producto || '', tipo: 'personal', calendario: 'recurrente', cuota: c.cuota, rec: { ...c.rec }, saldoCapital: Number.isInteger(c.montoRecibido) ? c.montoRecibido : null, tasaTexto: c.tasaTexto || '', notas: `Préstamo recibido el ${c.fechaRecepcion} por ${money(c.montoRecibido)}.`, creado: now, actualizado: now, version: 1 });
   if (c.sustituyeId) { const v = findDebt(c.sustituyeId); if (v) Object.assign(v, { archivado: true, liquidada: true, actualizado: now }); }
   Object.assign(c, { archivado: true, simular: false, convertido: true, actualizado: now });
   commit('credito_a_deuda', { id: c.id });

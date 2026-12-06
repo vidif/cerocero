@@ -489,6 +489,14 @@ export function openDialog(title, bodyHTML, onSubmit, { submitLabel = 'Guardar',
   form.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) dlg.close(); clicFechas(form, e); });
   const freq = form.querySelector('[name=freq]');
   if (freq) { freq.addEventListener('change', () => syncRec(form)); syncRec(form); }
+  // Al corregir un campo, su aviso de error desaparece (antes se quedaba hasta volver a guardar).
+  const limpiarError = (e) => {
+    const f = e.target.closest?.('[data-field]');
+    const err = f?.querySelector(':scope > .ferr, .ferr');
+    if (err && !err.hidden) { err.hidden = true; f.classList.remove('has-err'); e.target.removeAttribute('aria-invalid'); }
+  };
+  form.addEventListener('input', limpiarError);
+  form.addEventListener('change', limpiarError);
   form.addEventListener('change', (e) => { if (e.target.name === 'fechas_l') resumenFechas(form); });
   form.addEventListener('input', (e) => { if (e.target.name === 'fechas_l') resumenFechas(form); });
   resumenFechas(form);

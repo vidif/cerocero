@@ -541,3 +541,16 @@ test('gastos del día: fuera de plan restan completo; dentro de un sobre solo re
   assert.equal(ev.reduce((a, e) => a + e.monto, 0), -60000);
   assert.equal(S2.validateDataset(d).ok, true);
 });
+
+test('préstamo que deposita y cobra el primer pago el mismo día: el depósito va primero', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.perfil.fechaInicial = '2027-01-01'; d.perfil.saldoInicial = 0; d.perfil.reservaProtegida = 0;
+  d.creditos = [{ id: 'c1', proveedor: 'Luis', estado: 'hipotetico', fechaRecepcion: '2027-01-04', montoRecibido: 2200000, cuota: 200000, rec: { freq: 'semanal', inicio: '2027-01-04', veces: 12 } }];
+  const sim = E2.withCredits(d, ['c1']);
+  const p = E2.project(sim, { hoy: '2027-01-01', escenario: 'conservador' });
+  const dia = p.dias.find((x) => x.fecha === '2027-01-04');
+  assert.equal(dia.faltante, 0);
+  assert.equal(dia.cierre, 2000000);
+});

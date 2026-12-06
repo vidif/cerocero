@@ -5,7 +5,7 @@
  *  - Todo importe se maneja en CENTAVOS ENTEROS (sin flotantes).
  *  - Las fechas son cadenas locales 'AAAA-MM-DD'; la aritmética se hace en UTC
  *    para que la zona horaria del dispositivo no mueva los días.
- *  - Orden intradía conservador: primero salidas, después entradas.
+ *  - Orden intradía conservador: primero salidas, después entradas (salvo el depósito de un préstamo, que va primero).
  *    (No se supone que el ingreso llega antes del pago del mismo día.)
  *  - Este módulo es puro: no toca DOM, red ni almacenamiento. No usa IA.
  */
@@ -578,9 +578,12 @@ export function project(data, { escenario = 'conservador', hoy, extender = false
     const evs = (porDia.get(fecha) || []).slice().sort((a, b) => a.monto - b.monto); // salidas primero
     const salidas = evs.filter((e) => e.monto < 0).reduce((a, e) => a + e.monto, 0);
     const entradas = evs.filter((e) => e.monto > 0).reduce((a, e) => a + e.monto, 0);
+    // Excepción al orden conservador: el dinero de un préstamo llega antes de pagar ese día
+    // (hay préstamos que depositan y cobran el primer pago el mismo día).
+    const primero = evs.filter((e) => e.monto > 0 && e.tipo === 'financiamiento').reduce((a, e) => a + e.monto, 0);
     const apertura = saldo;
-    const minIntradia = apertura + salidas;
-    const cierre = minIntradia + entradas;
+    const minIntradia = apertura + primero + salidas;
+    const cierre = minIntradia + (entradas - primero);
     const faltante = Math.max(0, reserva - minIntradia);
     dias.push({ fecha, apertura, salidas, entradas, minIntradia, cierre, faltante, eventos: evs });
     saldo = cierre;
