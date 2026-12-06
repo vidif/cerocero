@@ -170,6 +170,16 @@ function dlgGasto(x = {}) {
     if (Object.keys(errs).length) return false;
     commit(`${upsert('gastos', obj)}_gasto`, { id: obj.id });
   });
+  // Si el nombre menciona Herbalife, proteína, vitaminas… se clasifica como Suplementos (si no la cambiaste tú).
+  const form = document.querySelector('#dlg form');
+  const sel = form?.querySelector('[name=categoria]');
+  const nom = form?.querySelector('[name=nombre]');
+  if (sel && nom) {
+    sel.addEventListener('change', () => { sel.dataset.tocado = '1'; });
+    const auto = () => { if (!sel.dataset.tocado && S.esSuplemento(nom.value)) sel.value = 'suplementos'; };
+    nom.addEventListener('input', auto);
+    if (!x.id) auto();
+  }
 }
 actions['nuevo-gasto'] = () => dlgGasto();
 actions['editar-gasto'] = (b) => dlgGasto(findGas(b.dataset.id));

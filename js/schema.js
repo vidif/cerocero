@@ -131,6 +131,9 @@ export const TIPOS_DEUDA = {
   otro: 'Otro compromiso',
 };
 
+/** Texto que indica un suplemento (Herbalife, proteína, vitaminas…). */
+export const esSuplemento = (t) => /herbalife|suplement|prote[ií]na|vitamina|batido|col[aá]geno|omega/i.test(String(t || ''));
+
 export const CATEGORIAS_GASTO = {
   vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte laboral', servicios: 'Servicios',
   salud: 'Salud (consulta, medicinas)', suplementos: 'Suplementos (Herbalife, proteína, vitaminas)', dependientes: 'Dependientes', educacion: 'Educación esencial', seguros: 'Seguros',

@@ -108,6 +108,14 @@ export function dlgGastoDia(pre = {}) {
   const sel = form?.querySelector('[name=sobre]');
   const sugerir = () => { const c = form.querySelector('[name=categoria]:checked')?.value; if (sel && !sel.dataset.tocado) sel.value = sobreSugerido(c); };
   sel?.addEventListener('change', () => { sel.dataset.tocado = '1'; });
+  // Si en la nota escribes Herbalife, proteína, vitaminas… se marca Suplementos (si no elegiste otra categoría a mano).
+  let catTocada = !!pre.categoria || !!editando;
+  form?.querySelectorAll('[name=categoria]').forEach((r) => r.addEventListener('click', () => { catTocada = true; }));
+  form?.querySelector('#f_nota')?.addEventListener('input', (e) => {
+    if (catTocada || !S.esSuplemento(e.target.value)) return;
+    const r = form.querySelector('[name=categoria][value=suplementos]');
+    if (r && !r.checked) { r.checked = true; sugerir(); }
+  });
   form?.querySelectorAll('[name=categoria]').forEach((r) => r.addEventListener('change', sugerir));
   if (editando && sel) { sel.value = editando.gastoId || ''; sel.dataset.tocado = '1'; }
   else if (pre.gastoId && sel) { sel.value = pre.gastoId; sel.dataset.tocado = '1'; } else sugerir();
