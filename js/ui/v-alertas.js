@@ -4,6 +4,7 @@
  */
 import { E, state, views, actions, ui, esc, money, fdate, icon, stat, pill, pageHead, tabs, empty, seg, keepScroll, commit, notify, tabsDe, openSheet, openDialog, field, rText, closeDialog } from './core.js';
 import { buildICS, googleCalendarLink, whatsappText, whatsappLink } from '../ics.js';
+import { listaPorConfirmar } from './v-confirmar.js';
 
 
 export function avisosCfg() {
@@ -81,6 +82,7 @@ views.alertas = () => {
     ${pageHead({ crumb: 'Pagos', title: 'Próximos pagos', sub: 'Lo que tienes que pagar y cuándo, con tiempo para no generar recargos.', actions: `<a class="btn sm" href="#calendario">${icon('calendar', 16)} Ver en calendario</a>` })}
     ${tabsDe('alertas')}
     ${siguiente(al)}
+    ${listaPorConfirmar()}
     <section class="card compartir-card"><div class="row-between"><div><strong>Resumen de tus pagos</strong><p class="small muted">Los de hoy, la semana o el mes, listo para mandarte o mandárselo a quien quieras.</p></div>
       <button class="btn primary" data-act="resumen-pagos">Enviar resumen</button></div></section>
     ${resumenTiles(s, (k) => de(k, true), cfg)}

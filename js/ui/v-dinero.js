@@ -7,6 +7,7 @@ import {
   openDialog, openSheet, commit, freqCorta, tabsDe, info, listaPorMes,
   cabeceraLista,
 } from './core.js';
+import { bloqueControl } from './v-confirmar.js';
 
 const proxima = (rec) => E.expandRecurrence(rec, state.hoy, E.addDays(state.hoy, 800))[0] || null;
 const CERT = { confirmado: 'ok', estimado: 'neutro', potencial: 'alerta' };
@@ -145,6 +146,7 @@ actions['ver-gasto'] = (b) => {
         <p class="tiny">${st.ventana.desde ? `Del ${fdate(st.ventana.desde)} al ${fdate(st.ventana.hasta, true)}` : `Hasta el ${fdate(st.ventana.hasta, true)}`}. Lo que registras en «Gasto diario» y cargas a este plan se descuenta aquí; el plan no cambia.</p>
         <button class="btn sm" data-act="gasto-rapido" data-sobre="${esc(x.id)}">+ Registrar gasto de ${esc(x.nombre)}</button></div>`;
     })()}
+    ${bloqueControl(x)}
     <div class="sheet-actions"><button class="btn primary" data-act="editar-gasto" data-id="${esc(x.id)}">Editar</button><button class="btn" data-act="archivar" data-col="gastos" data-id="${esc(x.id)}">Archivar</button><button class="btn danger" data-act="eliminar" data-col="gastos" data-id="${esc(x.id)}">Eliminar</button></div>`, { eyebrow: 'Presupuesto de vida' });
 };
 

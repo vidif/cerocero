@@ -4,6 +4,7 @@
  */
 import { state, esc, icon, E, money, fdate, SECCIONES, seccionDe, seg } from './core.js';
 import { alertas } from './v-alertas.js';
+import { porConfirmar } from './v-confirmar.js';
 
 export const TEMAS = {
   confianza: { nombre: 'Confianza', desc: 'Azul de banco, verde agua y naranja. Claro y sereno.' },
@@ -52,7 +53,8 @@ function flotante(route) {
 
 export function shell(route, content) {
   const al = alertas();
-  const urgentes = E.alertSummary(al).urgentes;
+  // La campana suma pagos urgentes y gastos planeados por confirmar.
+  const urgentes = E.alertSummary(al).urgentes + porConfirmar().length;
   const sec = seccionDe(route);
   const badge = (id, inline = false) => (id === 'pagos' && urgentes ? `<span class="badge-n ${inline ? 'inline' : ''}">${urgentes > 9 ? '9+' : urgentes}</span>` : '');
   return `

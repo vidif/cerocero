@@ -568,3 +568,35 @@ test('porQueVida: explica meses con 5 semanas y gastos que solo tocan ese mes', 
   const feb = E2.porQueVida(d, { desde: '2027-02-01', hasta: '2027-02-28', hoy: '2026-12-06' });
   assert.equal(feb.razones.length, 0);
 });
+
+test('gastos planeados: confirmar otra cantidad, no se hizo, pospuesto y pendientes por confirmar', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.perfil.fechaInicial = '2026-12-01'; d.perfil.saldoInicial = 1000000; d.perfil.nivelPresupuesto = 'habitual';
+  d.gastos.push({ id: 'luz', nombre: 'Luz', categoria: 'servicios', habitual: 75000, minimo: 75000, rec: { freq: 'mensual', inicio: '2026-12-03' } });
+  d.gastos.push({ id: 'renta', nombre: 'Renta', categoria: 'vivienda', habitual: 340000, minimo: 340000, rec: { freq: 'mensual', inicio: '2026-12-05' } });
+  d.gastos.push({ id: 'net', nombre: 'Internet', categoria: 'servicios', habitual: 50000, minimo: 50000, rec: { freq: 'mensual', inicio: '2026-12-07' } });
+  d.gastos.push({ id: 'super', nombre: 'Súper', categoria: 'alimentacion', habitual: 150000, minimo: 150000, rec: { freq: 'semanal', inicio: '2026-12-05' } });
+  assert.equal(E2.controlDe(d, d.gastos[3]), 'sobre');
+  assert.deepEqual(E2.gastosPorConfirmar(d, '2026-12-08').map((x) => x.nombre), ['Luz', 'Renta', 'Internet']);
+  d.transacciones.push(
+    { id: 't1', tipo: 'gasto_real', gastoId: 'luz', fechaProgramada: '2026-12-03', fecha: '2026-12-04', monto: 89000 },
+    { id: 't2', tipo: 'gasto_omitido', gastoId: 'net', fechaProgramada: '2026-12-07', fecha: '2026-12-08', monto: 0, motivo: 'no_se_hizo' },
+    { id: 't3', tipo: 'gasto_omitido', gastoId: 'renta', fechaProgramada: '2026-12-05', fecha: '2026-12-08', monto: 0, motivo: 'despues', fechaNueva: '2026-12-12', recargo: 20000 },
+  );
+  assert.equal(S2.validateDataset(d).ok, true);
+  assert.deepEqual(E2.gastosPorConfirmar(d, '2026-12-08').map((x) => x.nombre), []);
+  const pc = E2.gastosPorConfirmar(d, '2026-12-13');
+  assert.equal(pc.length, 1); assert.equal(pc[0].nombre, 'Renta'); assert.equal(pc[0].monto, 360000); assert.equal(pc[0].pospuesto, true);
+  const ev = E2.buildEvents(d, '2026-12-01', '2026-12-31', 'conservador').filter((e) => e.tipo === 'gasto' && ['luz', 'renta', 'net'].includes(e.refId));
+  const suma = (id) => ev.filter((e) => e.refId === id).reduce((a, e) => a + e.monto, 0);
+  assert.equal(suma('luz'), -89000);
+  assert.equal(suma('net'), 0);
+  assert.equal(suma('renta'), -360000);
+  assert.equal(ev.find((e) => e.refId === 'renta').fecha, '2026-12-12');
+  const pr = E2.planContraReal(d, { desde: '2026-12-01', hasta: '2026-12-31', hoy: '2026-12-13' });
+  const luz = pr.find((x) => x.gastoId === 'luz');
+  assert.equal(luz.real, 89000); assert.equal(luz.diferencia, 14000); assert.equal(luz.confirmadas, 1);
+  assert.equal(pr.find((x) => x.gastoId === 'net').omitidas, 1);
+});

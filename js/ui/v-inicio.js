@@ -6,6 +6,7 @@ import {
   planData, totals, periodSeg, balanceStrip, keepScroll, commit, simulados, estadoCorto, ui, MESES_L, tabsDe,
 } from './core.js';
 import { alertas, avisosCfg } from './v-alertas.js';
+import { porConfirmar } from './v-confirmar.js';
 
 
 /* ------------------------------ Nivel 1 ------------------------------ */
@@ -119,6 +120,10 @@ function siguienteAccion(p, max = 4) {
   if (pend.length) {
     const tot = pend.reduce((a, x) => a + x.monto, 0);
     items.push({ ic: 'check', tono: 'alerta', t: `${pend.length} ${pend.length === 1 ? 'pago por confirmar' : 'pagos por confirmar'}`, s: `${money(tot)} que ya debieron pagarse. Confírmalos para que tu plan siga a la realidad.`, b: `<button class="btn primary sm" data-act="confirmar-pagos">Confirmar</button>` });
+  }
+  const gpc = porConfirmar();
+  if (gpc.length) {
+    items.push({ ic: 'check', tono: 'alerta', t: `${gpc.length} ${gpc.length === 1 ? 'gasto por confirmar' : 'gastos por confirmar'}`, s: `${gpc.slice(0, 3).map((x) => esc(x.nombre)).join(', ')}${gpc.length > 3 ? '…' : ''}: ya llegó su fecha. Dinos si se hizo y por cuánto.`, b: '<a class="btn primary sm" href="#alertas">Confirmar</a>' });
   }
   const pronto = alertas().filter((a) => a.nivel === 'pronto');
   if (pronto.length) {

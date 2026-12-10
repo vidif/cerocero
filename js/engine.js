@@ -325,7 +325,113 @@ export const TIPOS_TRANSACCION = {
   financiamiento: { etiqueta: 'Dinero prestado (financiamiento)', signo: 1, cuentaParaMision: false },
   pago_deuda: { etiqueta: 'Pago de deuda realizado', signo: -1, cuentaParaMision: false },
   gasto_dia: { etiqueta: 'Gasto del día', signo: -1, cuentaParaMision: false },
+  gasto_real: { etiqueta: 'Gasto planeado confirmado', signo: -1, cuentaParaMision: false },
+  gasto_omitido: { etiqueta: 'Gasto planeado que no se hizo o se pospuso', signo: -1, cuentaParaMision: false },
 };
+
+/* ------------------- Gastos planeados: confirmar lo que pasó ------------------- */
+
+/** Llave de una fecha planeada de un gasto. */
+const claveGasto = (gastoId, fecha) => `${gastoId}|${fecha}`;
+
+/** Confirmaciones de gastos planeados: realizados (con su monto real) y no hechos o pospuestos. */
+export function resolucionesGasto(data) {
+  const reales = new Map(), omitidos = new Map();
+  for (const t of data.transacciones || []) {
+    if (!t.gastoId || !isValidISO(t.fechaProgramada)) continue;
+    if (t.tipo === 'gasto_real') reales.set(claveGasto(t.gastoId, t.fechaProgramada), t);
+    else if (t.tipo === 'gasto_omitido') omitidos.set(claveGasto(t.gastoId, t.fechaProgramada), t);
+  }
+  return { reales, omitidos };
+}
+
+/**
+ * Cómo se lleva el control de un gasto planeado:
+ * - 'confirmar': se confirma cada fecha (renta, luz, internet, colegiatura…).
+ * - 'sobre': se va registrando en Gasto diario (súper, comida, gasolina…); no pide confirmación.
+ */
+export function controlDe(data, g) {
+  if (g.control === 'confirmar' || g.control === 'sobre') return g.control;
+  if (['alimentacion', 'transporte', 'discrecional'].includes(g.categoria)) return 'sobre';
+  if ((data.transacciones || []).some((t) => t.tipo === 'gasto_dia' && t.gastoId === g.id)) return 'sobre';
+  return 'confirmar';
+}
+
+/**
+ * Gastos planeados cuya fecha ya llegó y que no has confirmado (solo los de control «confirmar»).
+ * Mientras no se confirmen, el plan los sigue contando como hechos (no se vuelven optimistas).
+ */
+export function gastosPorConfirmar(data, hoy) {
+  const ini = data.perfil?.fechaInicial;
+  if (!isValidISO(ini) || !isValidISO(hoy)) return [];
+  const nivel = data.perfil?.nivelPresupuesto || 'habitual';
+  const desde = ini > addDays(hoy, -90) ? ini : addDays(hoy, -90);
+  const { reales, omitidos } = resolucionesGasto(data);
+  const out = [];
+  for (const g of (data.gastos || []).filter((x) => !x.archivado)) {
+    if (controlDe(data, g) !== 'confirmar') continue;
+    const monto = budgetAmount(g, nivel);
+    if (!monto) continue;
+    for (const f of expandRecurrence(g.rec, desde, hoy)) {
+      const k = claveGasto(g.id, f);
+      if (reales.has(k)) continue;
+      const o = omitidos.get(k);
+      if (o && o.motivo !== 'despues') continue;
+      if (o && o.motivo === 'despues') {
+        if (o.fechaNueva > hoy) continue;
+        out.push({ gasto: g, gastoId: g.id, nombre: g.nombre, fechaProgramada: f, fecha: o.fechaNueva, monto: monto + (o.recargo || 0), recargo: o.recargo || 0, pospuesto: true, dias: daysBetween(o.fechaNueva, hoy) });
+        continue;
+      }
+      out.push({ gasto: g, gastoId: g.id, nombre: g.nombre, fechaProgramada: f, fecha: f, monto, recargo: 0, pospuesto: false, dias: daysBetween(f, hoy) });
+    }
+  }
+  return out.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0));
+}
+
+/**
+ * Plan contra real de cada gasto en un periodo: cuánto planeaste, cuánto se gastó de verdad,
+ * cuántas fechas se confirmaron, no se hicieron o siguen pendientes, y una sugerencia de ajuste.
+ */
+export function planContraReal(data, { desde, hasta, hoy }) {
+  const nivel = data.perfil?.nivelPresupuesto || 'habitual';
+  const { reales, omitidos } = resolucionesGasto(data);
+  const filas = [];
+  for (const g of (data.gastos || []).filter((x) => !x.archivado)) {
+    const monto = budgetAmount(g, nivel);
+    if (!monto) continue;
+    const control = controlDe(data, g);
+    const occ = expandRecurrence(g.rec, desde, hasta);
+    const planeado = occ.length * monto;
+    let real = 0, confirmadas = 0, omitidas = 0, pendientes = 0, pospuestas = 0, recargos = 0;
+    if (control === 'confirmar') {
+      for (const f of occ) {
+        const k = claveGasto(g.id, f);
+        const r = reales.get(k), o = omitidos.get(k);
+        if (r) { real += r.monto; confirmadas += 1; recargos += r.recargo || 0; }
+        else if (o && o.motivo !== 'despues') omitidas += 1;
+        else if (o && o.motivo === 'despues' && o.fechaNueva > hoy) pospuestas += 1;
+        else if ((o?.fechaNueva || f) <= hoy) pendientes += 1;
+      }
+    } else {
+      real = (data.transacciones || []).filter((t) => t.tipo === 'gasto_dia' && t.gastoId === g.id && t.fecha >= desde && t.fecha <= hasta).reduce((a, t) => a + t.monto, 0);
+    }
+    // Sugerencia: las últimas 3 confirmaciones salieron más de 10% arriba o abajo de lo planeado.
+    let sugerencia = null;
+    if (control === 'confirmar') {
+      const ult = [...reales.values()].filter((t) => t.gastoId === g.id).sort((a, b) => (a.fechaProgramada < b.fechaProgramada ? 1 : -1)).slice(0, 3);
+      if (ult.length === 3) {
+        const prom = Math.round(ult.reduce((a, t) => a + (t.monto - (t.recargo || 0)), 0) / 3);
+        if (ult.every((t) => t.monto - (t.recargo || 0) > monto * 1.1)) sugerencia = { tipo: 'subir', monto: prom, pct: Math.round((prom / monto - 1) * 100) };
+        else if (ult.every((t) => t.monto - (t.recargo || 0) < monto * 0.9)) sugerencia = { tipo: 'bajar', monto: prom, pct: Math.round((1 - prom / monto) * 100) };
+      }
+    }
+    if (!occ.length && !real) continue;
+    // La diferencia compara solo lo que ya se sabe: en «confirmar», las fechas confirmadas; en «sobre», todo el periodo.
+    const comparable = control === 'confirmar' ? confirmadas * monto : planeado;
+    filas.push({ gasto: g, gastoId: g.id, nombre: g.nombre, control, monto, veces: occ.length, planeado, comparable, real, confirmadas, omitidas, pendientes, pospuestas, recargos, diferencia: real - comparable, sugerencia });
+  }
+  return filas.sort((a, b) => Math.abs(b.diferencia) - Math.abs(a.diferencia));
+}
 
 /* ----------------------------- Gastos del día ----------------------------- */
 
@@ -493,11 +599,22 @@ export function buildEvents(data, desde, hasta, escenario) {
       ev.push({ fecha: f, monto: i.monto, tipo: 'ingreso', refId: i.id, etiqueta: i.fuente, certeza: i.certeza });
     }
   }
+  const resG = resolucionesGasto(data);
   for (const g of (data.gastos || []).filter(activo)) {
     const monto = budgetAmount(g, nivel);
     if (monto <= 0) continue;
     for (const f of expandRecurrence(g.rec, desde, hasta)) {
+      // Fecha ya confirmada (cuenta su monto real) o que no se hizo / se pospuso: no se resta lo planeado.
+      const k = claveGasto(g.id, f);
+      if (resG.reales.has(k) || resG.omitidos.has(k)) continue;
       ev.push({ fecha: f, monto: -monto, tipo: 'gasto', refId: g.id, etiqueta: g.nombre, esencial: !!g.esencial });
+    }
+    // Gastos pospuestos: se restan en su nueva fecha (con recargo si lo hay), mientras no se confirmen.
+    for (const o of resG.omitidos.values()) {
+      if (o.gastoId !== g.id || o.motivo !== 'despues' || !isValidISO(o.fechaNueva)) continue;
+      if (resG.reales.has(claveGasto(g.id, o.fechaProgramada))) continue;
+      if (o.fechaNueva < desde || o.fechaNueva > hasta) continue;
+      ev.push({ fecha: o.fechaNueva, monto: -(monto + (o.recargo || 0)), tipo: 'gasto', refId: g.id, etiqueta: `${g.nombre} (pospuesto)`, esencial: !!g.esencial });
     }
   }
   for (const x of data.extras || []) {
@@ -509,6 +626,12 @@ export function buildEvents(data, desde, hasta, escenario) {
     if (!def || !transactionApplies(t, data.perfil) || t.fecha > hasta) continue;
     // Un gasto del día cargado a un sobre planeado no se resta otra vez: solo su excedente (abajo).
     if (t.tipo === 'gasto_dia' && sobreDe(data, t)) continue;
+    // «No lo gasté» no mueve dinero; el pospuesto se resta en su nueva fecha (arriba).
+    if (t.tipo === 'gasto_omitido') continue;
+    if (t.tipo === 'gasto_real') {
+      ev.push({ fecha: t.fecha, monto: -Math.abs(t.monto), tipo: 'gasto', refId: t.gastoId, txId: t.id, etiqueta: `${t.nota || 'Gasto'} (real)`, real: true });
+      continue;
+    }
     const esPago = t.tipo === 'pago_deuda';
     ev.push({ fecha: t.fecha, monto: def.signo * Math.abs(t.monto), tipo: esPago ? 'deuda' : 'real', refId: esPago ? t.debtId : t.id, txId: t.id, etiqueta: esPago ? `Pagado: ${t.nota || 'cuota'}` : (t.nota || def.etiqueta), real: true });
   }

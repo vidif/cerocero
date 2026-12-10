@@ -883,3 +883,20 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
 .porque { margin: .5rem 0; padding: .55rem .7rem; border-radius: 10px; background: color-mix(in srgb, var(--pri) 5%, transparent); font-size: .85rem; }
 .porque-t { margin: 0 0 .25rem; font-weight: 600; font-size: .82rem; color: var(--muted); }
 .porque li { padding: .1rem 0; }
+
+/* ===== Confirmar gastos planeados y Plan contra real ===== */
+.gpc-item { display: grid; grid-template-columns: 1fr auto; gap: .35rem .6rem; padding: .7rem 0; border-bottom: 1px solid var(--borde); }
+.gpc-txt { display: grid; gap: .1rem; }
+.gpc-txt small { color: var(--muted); }
+.gpc-acc { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem; }
+.radio { display: flex; gap: .55rem; align-items: flex-start; padding: .5rem 0; cursor: pointer; }
+.radio input { margin-top: .25rem; width: 20px; height: 20px; flex: none; }
+.ctrl-gasto { border-top: 1px solid var(--borde); padding-top: .8rem; margin-top: .6rem; }
+.ctrl-seg { display: flex; margin: .3rem 0 .6rem; }
+.ctrl-seg button { flex: 1; }
+.ctrl-hist li { padding: .35rem 0; border-bottom: 1px solid color-mix(in srgb, var(--borde) 60%, transparent); font-size: .9rem; gap: .5rem; }
+.pr-item { display: flex; justify-content: space-between; gap: .8rem; padding: .65rem 0; border-bottom: 1px solid var(--borde); }
+.pr-item small { display: block; color: var(--muted); }
+.pr-num { display: grid; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; }
+.sug { padding: .5rem 0; border-bottom: 1px solid var(--borde); }
+.sug p { margin: 0 0 .4rem; }
