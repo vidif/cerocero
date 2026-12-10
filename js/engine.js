@@ -462,6 +462,63 @@ function sobreDe(data, t) {
  * Periodo («ventana») del sobre que contiene una fecha: desde la ocurrencia planeada más reciente
  * hasta el día antes de la siguiente. Por ejemplo, súper semanal del sábado al viernes.
  */
+/**
+ * Cómo va cada gasto en el mes de «hoy»: qué ya se gastó (confirmado o registrado en su sobre),
+ * qué falta por gastar y qué ya pasó pero no has confirmado. Sirve para saber cuánto llevas,
+ * cuánto falta y si vas por encima o por debajo de lo planeado.
+ */
+export function estadoMesGastos(data, hoy) {
+  const vacio = { desde: null, hasta: null, filas: new Map(), planeado: 0, confirmado: 0, pendiente: 0, porConfirmar: 0, proyectado: 0, diferencia: 0, hechos: 0, total: 0 };
+  if (!isValidISO(hoy)) return vacio;
+  const desde = hoy.slice(0, 8) + '01';
+  const hasta = addDays(addMonthsClamped(desde, 1, 1), -1);
+  const nivel = data.perfil?.nivelPresupuesto || 'habitual';
+  const { reales, omitidos } = resolucionesGasto(data);
+  const filas = new Map();
+  const tot = { planeado: 0, confirmado: 0, pendiente: 0, porConfirmar: 0 };
+  for (const g of (data.gastos || []).filter((x) => !x.archivado)) {
+    const monto = budgetAmount(g, nivel);
+    const control = controlDe(data, g);
+    const occ = expandRecurrence(g.rec, desde, hasta);
+    const planeado = occ.length * monto;
+    const f = { control, planeado, real: 0, pendiente: 0, porConfirmar: 0, hechas: 0, veces: occ.length, omitidas: 0, proxima: null, ultima: null, estado: 'nomes' };
+    if (control === 'sobre') {
+      f.real = gastosDia(data).filter((t) => t.gastoId === g.id && t.fecha >= desde && t.fecha <= hasta && transactionApplies(t, data.perfil)).reduce((a, t) => a + t.monto, 0);
+      f.pendiente = Math.max(0, planeado - f.real);
+      f.proxima = occ.find((x) => x >= hoy) || null;
+      f.estado = occ.length || f.real ? 'sobre' : 'nomes';
+    } else {
+      const fechas = occ.map((x) => ({ prog: x }));
+      // Pagos de meses anteriores que pospusiste para este mes.
+      for (const o of omitidos.values()) {
+        if (o.gastoId === g.id && o.motivo === 'despues' && o.fechaProgramada < desde && o.fechaNueva >= desde && o.fechaNueva <= hasta && !reales.has(claveGasto(g.id, o.fechaProgramada))) fechas.push({ prog: o.fechaProgramada });
+      }
+      for (const { prog } of fechas) {
+        const k = claveGasto(g.id, prog);
+        const r = reales.get(k), o = omitidos.get(k);
+        if (r) { f.real += r.monto; f.hechas += 1; if (!f.ultima || r.fecha > f.ultima) f.ultima = r.fecha || prog; continue; }
+        if (o && o.motivo !== 'despues') { f.omitidas += 1; continue; }
+        const fecha = o?.fechaNueva || prog;
+        if (fecha > hasta) continue; // se pospuso para otro mes
+        const m = monto + (o?.recargo || 0);
+        if (fecha <= hoy) f.porConfirmar += m;
+        else { f.pendiente += m; if (!f.proxima || fecha < f.proxima) f.proxima = fecha; }
+      }
+      f.veces = fechas.length;
+      if (!fechas.length) f.estado = 'nomes';
+      else if (f.porConfirmar) f.estado = 'porconfirmar';
+      else if (f.pendiente) f.estado = f.hechas ? 'parcial' : 'pendiente';
+      else if (f.hechas) f.estado = 'hecho';
+      else f.estado = 'omitido';
+    }
+    filas.set(g.id, f);
+    tot.planeado += planeado; tot.confirmado += f.real; tot.pendiente += f.pendiente; tot.porConfirmar += f.porConfirmar;
+  }
+  const proyectado = tot.confirmado + tot.pendiente + tot.porConfirmar;
+  const lista = [...filas.values()].filter((x) => x.estado !== 'nomes');
+  return { desde, hasta, filas, ...tot, proyectado, diferencia: proyectado - tot.planeado, hechos: lista.filter((x) => x.estado === 'hecho').length, total: lista.length };
+}
+
 export function ventanaSobre(g, fecha) {
   // Lo que gastas cuenta contra la siguiente fecha planeada (ese día o después):
   // por ejemplo, lo del súper del martes sale del súper planeado para el sábado.

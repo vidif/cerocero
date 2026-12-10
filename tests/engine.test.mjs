@@ -600,3 +600,31 @@ test('gastos planeados: confirmar otra cantidad, no se hizo, pospuesto y pendien
   assert.equal(luz.real, 89000); assert.equal(luz.diferencia, 14000); assert.equal(luz.confirmadas, 1);
   assert.equal(pr.find((x) => x.gastoId === 'net').omitidas, 1);
 });
+
+test('estadoMesGastos: ya gastado, falta por gastar y por confirmar del mes', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.perfil.fechaInicial = '2026-12-01'; d.perfil.saldoInicial = 1000000; d.perfil.nivelPresupuesto = 'habitual';
+  d.gastos.push({ id: 'luz', nombre: 'Luz', categoria: 'servicios', habitual: 75000, minimo: 75000, rec: { freq: 'mensual', inicio: '2026-12-03' } });
+  d.gastos.push({ id: 'renta', nombre: 'Renta', categoria: 'vivienda', habitual: 340000, minimo: 340000, rec: { freq: 'mensual', inicio: '2026-12-05' } });
+  d.gastos.push({ id: 'agua', nombre: 'Agua', categoria: 'servicios', habitual: 30000, minimo: 30000, rec: { freq: 'mensual', inicio: '2026-12-20' } });
+  d.gastos.push({ id: 'predial', nombre: 'Predial', categoria: 'vivienda', habitual: 300000, minimo: 300000, rec: { freq: 'anual', inicio: '2027-02-01' } });
+  d.gastos.push({ id: 'super', nombre: 'Súper', categoria: 'alimentacion', habitual: 100000, minimo: 100000, rec: { freq: 'mensual', inicio: '2026-12-15' } });
+  d.transacciones.push(
+    { id: 't1', tipo: 'gasto_real', gastoId: 'luz', fechaProgramada: '2026-12-03', fecha: '2026-12-04', monto: 89000 },
+    { id: 't2', tipo: 'gasto_dia', gastoId: 'super', fecha: '2026-12-06', monto: 40000, categoria: 'super' },
+  );
+  const m = E2.estadoMesGastos(d, '2026-12-10');
+  assert.equal(m.filas.get('luz').estado, 'hecho');
+  assert.equal(m.filas.get('renta').estado, 'porconfirmar');
+  assert.equal(m.filas.get('agua').estado, 'pendiente');
+  assert.equal(m.filas.get('predial').estado, 'nomes');
+  assert.equal(m.filas.get('super').estado, 'sobre');
+  assert.equal(m.confirmado, 89000 + 40000);
+  assert.equal(m.porConfirmar, 340000);
+  assert.equal(m.pendiente, 30000 + 60000);
+  assert.equal(m.planeado, 75000 + 340000 + 30000 + 100000);
+  assert.equal(m.diferencia, 14000);
+  assert.equal(m.total, 4); assert.equal(m.hechos, 1);
+});

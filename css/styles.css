@@ -900,3 +900,32 @@ dialog::backdrop { background: rgba(11, 20, 35, .55); }
 .pr-num { display: grid; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; }
 .sug { padding: .5rem 0; border-bottom: 1px solid var(--borde); }
 .sug p { margin: 0 0 .4rem; }
+
+/* ===== Lo que gasto: cómo va el mes y estado de cada gasto (v0.6.1) ===== */
+.mes-gastos .mes-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 10px 0; }
+.mes-gastos .mc { border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.mes-gastos .mc span { font-size: .8rem; color: var(--muted); }
+.mes-gastos .mc strong { font-size: 1.3rem; }
+.mes-gastos .mc small { font-size: .72rem; color: var(--muted); }
+.mc-ok { background: var(--pos-claro); } .mc-ok strong { color: var(--pos-t); }
+.mc-pend { background: var(--soft); } .mc-pend strong { color: var(--pri-t); }
+.mc-conf { background: var(--alr-claro); } .mc-conf strong { color: var(--alr-t); }
+.mes-barra { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--soft); margin: 4px 0 8px; }
+.mes-barra span { display: block; height: 100%; }
+.mb-ok { background: var(--pos); } .mb-conf { background: var(--alr); } .mb-pend { background: var(--pri2); opacity: .45; }
+.mes-ajuste { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; font-size: .88rem; }
+.mes-ajuste.ok { background: var(--pos-claro); color: var(--pos-t); }
+.mes-ajuste.warn { background: var(--alr-claro); color: var(--alr-t); }
+.g-est { display: inline-block; margin-top: 4px; margin-right: 6px; padding: 2px 8px; border-radius: 99px; font-size: .74rem; font-weight: 600; }
+.est-ok { background: var(--pos-claro); color: var(--pos-t); }
+.est-pend { background: var(--soft); color: var(--pri-t); }
+.est-conf { background: var(--alr-claro); color: var(--alr-t); }
+.est-omit { background: transparent; color: var(--muted); font-weight: 500; padding-left: 0; }
+tr.g-hecho td.lead { box-shadow: inset 4px 0 0 var(--pos); }
+tr.g-hecho td.lead strong { color: var(--pos-t); }
+tr.g-parcial td.lead { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--pos) 55%, transparent); }
+tr.g-conf td.lead { box-shadow: inset 4px 0 0 var(--alr); }
+tr.g-pend td.lead { box-shadow: inset 4px 0 0 var(--borde); }
+tr.g-nomes td, tr.g-omit td { opacity: .6; }
+.g-est { width: fit-content; }
+tr.g-hecho td.lead, tr.g-parcial td.lead, tr.g-conf td.lead, tr.g-pend td.lead { padding-left: 14px; }
