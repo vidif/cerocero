@@ -973,3 +973,5 @@ tr.g-hecho td.lead, tr.g-parcial td.lead, tr.g-conf td.lead, tr.g-pend td.lead {
 .stmt-n { display: block; font-weight: 400; font-size: .74rem; color: var(--muted); }
 .neto-mes { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: var(--pos-claro); color: var(--pos-t); font-size: .88rem; }
 .neto-mes.neg { background: var(--alr-claro); color: var(--alr-t); }
+.stmt tr.saldo-fin th, .stmt tr.saldo-fin td { font-size: 1.08rem; padding-top: 10px; border-top: 2px solid var(--tinta); }
+.stmt tr.saldo-fin td { font-size: 1.3rem; font-weight: 800; }

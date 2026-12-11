@@ -60,11 +60,9 @@ function agendaMeses(p) {
           <tr><th scope="row">${m.desde.slice(8) === '01' ? `Traes del mes anterior<small class="stmt-n">lo que te quedó en ${MESES_L[(mm + 10) % 12].toLowerCase()}</small>` : `Tu dinero al ${fdate(m.desde)}<small class="stmt-n">con lo que empiezas</small>`}</th><td>${signed(m.inicio)}</td></tr>
           ${fila('+ Ingresos', m.ingresos, 'pos')}${fila('+ Préstamo (prestado)', m.prestamos, 'pos')}${fila('+ Movimientos reales', m.otrosMas, 'pos')}
           ${fila('− Vida', m.vida)}${fila(`− Deudas${m.pagosDeuda ? ` (${m.pagosDeuda} pago${m.pagosDeuda > 1 ? 's' : ''})` : ''}`, m.deudas)}${fila('− Compras programadas', m.compras)}${fila('− Movimientos reales', m.otrosMenos)}
-          <tr class="tot"><th scope="row">= Te queda al cerrar ${MESES_L[mm - 1].toLowerCase()}<small class="stmt-n">pasa a ${MESES_L[mm % 12].toLowerCase()}</small></th><td class="${m.cierre < 0 ? 'neg' : 'pos'}">${signed(m.cierre)}</td></tr>
+          <tr class="tot saldo-fin"><th scope="row">= ${m.cierre < 0 ? 'Te falta' : 'Saldo a favor'} al cerrar ${MESES_L[mm - 1].toLowerCase()}<small class="stmt-n">${m.cierre < 0 ? 'te hace falta para cubrir el mes' : `esto pasa a ${MESES_L[mm % 12].toLowerCase()} como punto de partida`}</small></th><td class="${m.cierre < 0 ? 'neg' : 'pos'}">${signed(m.cierre)}</td></tr>
         </tbody></table>
-        <p class="neto-mes ${m.neto < 0 ? 'neg' : ''}">${m.neto < 0
-          ? `Este mes sale <strong>${money(-m.neto)} más</strong> de lo que entra, por eso bajas de ${signed(m.inicio)} a ${signed(m.cierre)}.`
-          : `Este mes entra <strong>${money(m.neto)} más</strong> de lo que sale, por eso subes de ${signed(m.inicio)} a ${signed(m.cierre)}.`}</p>
+
         ${porque}
         <p class="tiny">${m.diasFaltante ? `<span class="danger-t">Te falta hasta ${money(m.faltanteMax)}${p.reserva ? ' (incluye tu reserva)' : ''} · ${m.diasFaltante} día${m.diasFaltante > 1 ? 's' : ''} en que no te alcanza</span>` : `Lo menos que llegas a tener en el mes: ${signed(m.minimo)} el ${fdate(m.fechaMinimo)}${m.minimo < m.cierre && m.fechaMinimo === m.hasta ? ' (ese día primero salen los pagos y después entra tu ingreso)' : ''}.`}</p>`;
       if (state.vista === 'sencilla') {
@@ -76,7 +74,7 @@ function agendaMeses(p) {
       }
       return `<article class="card cut ${m.cierre < 0 ? 'neg' : ''}" id="cut-${m.mes}">
         <header class="row-between"><div><h3>${MESES_L[mm - 1]} ${y}</h3><p class="tiny">del ${Number(m.desde.slice(8))} al ${Number(m.hasta.slice(8))}${esUlt ? ` · ${pill('última cuota', 'ok')}` : ''}</p></div>
-          <div class="cut-end"><span class="tiny">Te queda al cierre</span><strong class="${m.cierre < 0 ? 'neg' : 'pos'}">${signed(m.cierre)}</strong></div></header>
+</header>
         ${cuerpo}
       </article>`;
     }).join('')}</div>`;
