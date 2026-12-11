@@ -654,3 +654,20 @@ test('estadoMesGastos cuadra: plan + ajustes = gastado + por confirmar + falta',
   const ene = E2.estadoMesGastos(d, '2026-12-10', '2027-01');
   assert.equal(ene.mes, '2027-01'); assert.equal(ene.planeado + suma(ene.ajustes), ene.proyectado);
 });
+
+test('estadoMesDeudas: pagos del mes cuadran y cuánto queda por deuda', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.perfil.fechaInicial = '2026-12-01'; d.perfil.saldoInicial = 1000000;
+  d.deudas.push({ id: 'd1', alias: 'Coppel', tipo: 'tienda', calendario: 'recurrente', cuota: 50000, rec: { freq: 'quincenal', inicio: '2026-12-15', veces: 4 } });
+  d.transacciones.push({ id: 'p1', tipo: 'pago_deuda', debtId: 'd1', fechaProgramada: '2026-12-15', fecha: '2026-12-15', monto: 50000 });
+  const m = E2.estadoMesDeudas(d, '2026-12-25', '2026-12');
+  assert.equal(m.cuotas.length, 2);
+  assert.equal(m.pagado, 50000); assert.equal(m.vencido, 0); assert.equal(m.pendiente, 50000);
+  assert.equal(m.pagado + m.vencido + m.pendiente, m.programado);
+  const ene = E2.estadoMesDeudas(d, '2026-12-25', '2027-01');
+  assert.equal(ene.cuotas.length, 2); assert.equal(ene.pendiente, 100000); assert.equal(ene.quedaFinal, 0); assert.equal(ene.quedaInicio, 100000);
+  assert.equal(m.quedaInicio, 200000); assert.equal(m.quedaFinal, 100000);
+  assert.equal(ene.terminan[0], 'Coppel');
+});

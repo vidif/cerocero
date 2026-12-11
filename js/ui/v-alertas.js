@@ -91,6 +91,7 @@ views.alertas = () => {
     ${grupo('Hoy', de('hoy'))}
     ${grupo(`Próximos ${cfg.anticipacion} días`, de('pronto'))}
     ${grupo('Más adelante (30 días)', de('proximo'))}
+    <section class="card row-between"><div><strong>¿Quieres ver enero o más adelante?</strong><p class="small muted">Ve tus pagos de cualquier mes, con totales y lo que te queda de cada deuda.</p></div><a class="btn" href="#pagosmes">Mes a mes</a></section>
     <div class="grid-2">
       <section class="card"><div class="card-h"><h2>${icon('alert', 18)} Cómo te avisamos</h2></div>
         <div class="lever"><span>Avisarme con</span>${seg('anticipacion', String(cfg.anticipacion), [['1', '1 día'], ['3', '3 días'], ['5', '5 días'], ['7', '7 días']])}</div>

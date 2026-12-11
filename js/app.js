@@ -16,12 +16,13 @@ import './ui/v-plan.js';
 import './ui/v-calendario.js';
 import './ui/v-diario.js';
 import './ui/v-confirmar.js';
+import './ui/v-pagosmes.js';
 import { formConsulta } from './ui/v-consulta.js';
 forms.consulta = formConsulta;
 import { revisarAvisos } from './ui/v-alertas.js';
 
-const RUTAS = ['admin', 'diario', 'planreal', 'inicio', 'consulta', 'alertas', 'informe', 'ingresos', 'vida', 'deudas', 'prestamos', 'calendario', 'agenda', 'metas', 'misiones', 'perfil'];
-const ALIAS = { fecha: 'consulta', gastos: 'vida', ajustes: 'perfil', creditos: 'prestamos', avisos: 'alertas', recordatorios: 'alertas', almanaque: 'calendario' };
+const RUTAS = ['pagosmes', 'admin', 'diario', 'planreal', 'inicio', 'consulta', 'alertas', 'informe', 'ingresos', 'vida', 'deudas', 'prestamos', 'calendario', 'agenda', 'metas', 'misiones', 'perfil'];
+const ALIAS = { fecha: 'consulta', gastos: 'vida', ajustes: 'perfil', creditos: 'prestamos', avisos: 'alertas', recordatorios: 'alertas', almanaque: 'calendario', mesames: 'pagosmes' };
 
 function route() {
   let r = (location.hash || '#inicio').replace(/^#\/?/, '') || 'inicio';

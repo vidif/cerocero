@@ -1418,6 +1418,60 @@ export function paymentAlerts(data, proj, { hoy, anticipacion = 3, horizonteDias
   return out.sort((a, b) => orden[a.nivel] - orden[b.nivel] || (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0));
 }
 
+/**
+ * Pagos de deudas de un mes ('AAAA-MM'): cada cuota con su estado (pagada, vencida, falta),
+ * abonos extra, totales del mes, cuánto te queda por deuda al cerrar el mes y lo pagado acumulado.
+ * Todo cuadra: pagado + vencido + falta = programado del mes.
+ */
+export function estadoMesDeudas(data, hoy, mes) {
+  if (!isValidISO(hoy)) return null;
+  const desde = (mes && /^\d{4}-\d{2}$/.test(mes) ? mes : hoy.slice(0, 7)) + '-01';
+  const hasta = addDays(addMonthsClamped(desde, 1, 1), -1);
+  const txs = (data.transacciones || []).filter((t) => t.tipo === 'pago_deuda' && t.debtId && Number.isInteger(t.monto));
+  const porClave = new Map(txs.filter((t) => t.fechaProgramada).map((t) => [`${t.debtId}|${t.fechaProgramada}`, t]));
+  const ini = data.perfil?.fechaInicial;
+  const cuotas = [], extras = [], deudas = [];
+  const tot = { programado: 0, pagado: 0, vencido: 0, pendiente: 0, extra: 0, quedaFinal: 0, quedaInicio: 0 };
+  for (const d of (data.deudas || []).filter((x) => !x.archivado && !x.simulado)) {
+    const fin = debtEndDate(d);
+    const mesC = debtInstallments(d, desde, hasta);
+    const fila = { debtId: d.id, alias: d.alias, cuotas: 0, programado: 0, pagado: 0, vencido: 0, pendiente: 0, quedaFinal: 0, quedaInicio: 0, termina: !!(fin && fin >= desde && fin <= hasta), fin };
+    for (const c of mesC) {
+      const t = porClave.get(`${d.id}|${c.fecha}`);
+      const estado = t ? 'pagado' : c.fecha < hoy && (!ini || c.fecha >= ini) ? 'vencido' : c.fecha < hoy ? 'antes' : 'falta';
+      const item = { debtId: d.id, alias: d.alias, fecha: c.fecha, monto: c.monto, estado, pagadoCon: t ? t.monto : 0, pagadoEl: t?.fecha || null, txId: t?.id || null };
+      cuotas.push(item);
+      fila.cuotas += 1; fila.programado += c.monto;
+      if (estado === 'pagado' || estado === 'antes') fila.pagado += t ? t.monto : c.monto;
+      else if (estado === 'vencido') fila.vencido += c.monto;
+      else fila.pendiente += c.monto;
+    }
+    for (const t of txs) {
+      if (t.debtId !== d.id || t.fecha < desde || t.fecha > hasta) continue;
+      if (t.fechaProgramada && mesC.some((c) => c.fecha === t.fechaProgramada)) continue;
+      if (t.fechaProgramada && debtInstallments(d, t.fechaProgramada, t.fechaProgramada).length) continue; // cuota de otro mes pagada aquí
+      extras.push({ debtId: d.id, alias: d.alias, fecha: t.fecha, monto: t.monto, txId: t.id, nota: t.nota || '' });
+      tot.extra += t.monto;
+    }
+    if (fin) {
+      const despues = fin > hasta ? debtInstallments(d, addDays(hasta, 1), fin) : [];
+      fila.quedaFinal = despues.filter((c) => !porClave.has(`${d.id}|${c.fecha}`)).reduce((a, c) => a + c.monto, 0) + fila.vencido;
+      fila.quedaInicio = fila.quedaFinal + fila.pagado + fila.pendiente;
+    }
+    if (fila.cuotas || fila.quedaFinal) deudas.push(fila);
+    tot.programado += fila.programado; tot.pagado += fila.pagado; tot.vencido += fila.vencido; tot.pendiente += fila.pendiente;
+    tot.quedaFinal += fila.quedaFinal; tot.quedaInicio += fila.quedaInicio;
+  }
+  const acumulado = txs.filter((t) => t.fecha <= hasta && (!ini || t.fecha >= ini)).reduce((a, t) => a + t.monto, 0);
+  return {
+    desde, hasta, mes: desde.slice(0, 7), ...tot, acumulado,
+    cuotas: cuotas.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.alias.localeCompare(b.alias))),
+    extras: extras.sort((a, b) => (a.fecha < b.fecha ? -1 : 1)),
+    deudas: deudas.sort((a, b) => b.programado - a.programado),
+    terminan: deudas.filter((x) => x.termina).map((x) => x.alias),
+  };
+}
+
 /** Resumen de alertas para la campana y los avisos. */
 export function alertSummary(alerts) {
   const n = (k) => alerts.filter((a) => a.nivel === k);
