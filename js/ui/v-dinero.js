@@ -5,7 +5,7 @@ import {
   E, S, state, views, actions, esc, money, fdate, icon, stat, pill, pageHead, tabs, table, empty, seg,
   barRows, periodSeg, balanceStrip, totals, field, recFields, rMoney, rText, rRec, upsert,
   openDialog, openSheet, commit, freqCorta, tabsDe, info, listaPorMes,
-  cabeceraLista,
+  cabeceraLista, keepScroll, ui,
 } from './core.js';
 import { bloqueControl, listaPorConfirmar } from './v-confirmar.js';
 
@@ -95,7 +95,7 @@ function resumenVida() {
   const maxN = Math.max(1, g.niveles.habitual, g.niveles.optimizado, g.niveles.intensivo);
   return `<section class="card summary" aria-label="Resumen de tu presupuesto de vida">
     <div class="sum-top">
-      <div><p class="eyebrow">Lo que gastas · ${esc(t.rango.etiqueta.toLowerCase())}</p><p class="big-num">${money(g.total)}</p>
+      <div><p class="eyebrow">Lo que gastas · ${esc(t.rango.etiqueta.toLowerCase())}${info('Es el promedio de un mes cualquiera: los gastos semanales se reparten (4.3 semanas por mes) y los anuales se dividen entre 12. Por eso no es igual al Control del mes, que cuenta las fechas reales de ese mes.', 'Promedio de un mes')}</p><p class="big-num">${money(g.total)}</p>
       <p class="muted small">Esencial ${money(g.esencial)} · no esencial ${money(g.noEsencial)}</p></div>
       ${periodSeg(t)}
     </div>
@@ -114,30 +114,63 @@ function resumenVida() {
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
-/** Cómo va el mes: lo ya gastado, lo que falta y lo que falta confirmar. */
+const diaMes = (iso) => (iso ? `${Number(iso.slice(8))} ${MESES[Number(iso.slice(5, 7)) - 1].slice(0, 3)}` : '');
+const nombreMes = (ym) => `${MESES[Number(ym.slice(5, 7)) - 1]}${ym.slice(0, 4) !== state.hoy.slice(0, 4) ? ' ' + ym.slice(0, 4) : ''}`;
+const mesMas = (ym, n) => E.addMonthsClamped(ym + '-01', n, 1).slice(0, 7);
+
+actions['mes-gastos'] = (b) => keepScroll(() => { state.mesGastos = b.dataset.v === 'hoy' ? null : mesMas(state.mesGastos || state.hoy.slice(0, 7), Number(b.dataset.v)); ui.render(); });
+
+/** Control del mes: cuánto llevas, cuánto falta (pago por pago) y cómo cuadra con tu plan. */
 function resumenMesGastos(m) {
-  if (!m.total) return '';
-  const mes = MESES[Number(state.hoy.slice(5, 7)) - 1];
+  if (!m.total && !m.planeado) return '';
+  const esHoy = m.mes === state.hoy.slice(0, 7);
+  const futuro = m.mes > state.hoy.slice(0, 7);
+  const mes = nombreMes(m.mes);
   const base = Math.max(1, m.proyectado, m.planeado);
   const pc = (v) => Math.round((v / base) * 100);
   const dif = m.diferencia;
-  const ajuste = Math.abs(dif) < 100 * 100
-    ? `<p class="mes-ajuste ok">Vas <strong>igual que tu plan</strong> este mes.</p>`
-    : dif > 0
-      ? `<p class="mes-ajuste warn">Si sigues así, este mes gastarás <strong>${money(dif)} más</strong> de lo planeado. Revisa los gastos con «te pasaste» o ajusta su monto.</p>`
-      : `<p class="mes-ajuste ok">Si sigues así, este mes gastarás <strong>${money(-dif)} menos</strong> de lo planeado. 👏</p>`;
-  return `<section class="card mes-gastos" aria-label="Cómo vas este mes">
-    <div class="row-between"><p class="eyebrow">Este mes · ${mes}</p><span class="muted small">${m.hechos} de ${m.total} gastos ya hechos</span></div>
+  const filaFalta = (x) => `<li><span class="cm-f">${x.sobre ? 'todo el mes' : x.fecha ? diaMes(x.fecha) : '—'}</span><span class="cm-n">${esc(x.nombre)}${x.sobre ? `<small>presupuesto del mes · llevas ${money(x.usado)} de ${money(x.planeado)}</small>` : x.pospuesto ? '<small>pospuesto</small>' : ''}</span><span class="num">${money(x.monto)}</span></li>`;
+  const pagos = m.faltan.filter((x) => !x.sobre), sobres = m.faltan.filter((x) => x.sobre);
+  const sum = (xs) => xs.reduce((a, x) => a + x.monto, 0);
+  return `<section class="card mes-gastos" aria-label="Control de ${mes}">
+    <div class="mes-nav">
+      <button class="btn ghost sm" data-act="mes-gastos" data-v="-1" aria-label="Mes anterior">‹</button>
+      <div><p class="eyebrow">Control del mes</p><h2 class="mes-t">${mes[0].toUpperCase() + mes.slice(1)}</h2></div>
+      <button class="btn ghost sm" data-act="mes-gastos" data-v="1" aria-label="Mes siguiente">›</button>
+    </div>
+    ${esHoy ? '' : `<p class="center"><button class="btn sm" data-act="mes-gastos" data-v="hoy">Volver a este mes</button></p>`}
     <div class="mes-cifras">
-      <div class="mc mc-ok"><span>Ya gastado</span><strong>${money(m.confirmado)}</strong><small>confirmado y registrado</small></div>
-      <div class="mc mc-pend"><span>Falta por gastar</span><strong>${money(m.pendiente)}</strong><small>lo que queda del mes</small></div>
-      ${m.porConfirmar ? `<div class="mc mc-conf"><span>Por confirmar</span><strong>${money(m.porConfirmar)}</strong><small>ya pasó su fecha</small></div>` : ''}
+      <div class="mc mc-plan"><span>Plan del mes</span><strong>${money(m.planeado)}</strong></div>
+      <div class="mc mc-ok"><span>Ya gastado</span><strong>${money(m.confirmado)}</strong></div>
+      <div class="mc mc-pend"><span>Falta</span><strong>${money(m.pendiente)}</strong></div>
+      ${m.porConfirmar ? `<div class="mc mc-conf"><span>Por confirmar</span><strong>${money(m.porConfirmar)}</strong></div>` : ''}
     </div>
     <div class="mes-barra" aria-hidden="true"><span class="mb-ok" style="width:${pc(m.confirmado)}%"></span><span class="mb-conf" style="width:${pc(m.porConfirmar)}%"></span><span class="mb-pend" style="width:${pc(m.pendiente)}%"></span></div>
-    <p class="small muted">Plan del mes ${money(m.planeado)} · así va a cerrar ${money(m.proyectado)}</p>
-    ${ajuste}
+    <div class="cuenta">
+      <div><span>Ya gastado</span><span class="num">${money(m.confirmado)}</span></div>
+      ${m.porConfirmar ? `<div><span>+ Por confirmar</span><span class="num">${money(m.porConfirmar)}</span></div>` : ''}
+      <div><span>+ Falta</span><span class="num">${money(m.pendiente)}</span></div>
+      <div class="cuenta-t"><span>= Así cierra ${mes}</span><span class="num">${money(m.proyectado)}</span></div>
+    </div>
+    ${Math.abs(dif) < 100 ? `<p class="mes-ajuste ok">Cierra <strong>igual que tu plan</strong> (${money(m.planeado)}).</p>`
+      : `<p class="mes-ajuste ${dif > 0 ? 'warn' : 'ok'}">Cierra <strong>${money(Math.abs(dif))} ${dif > 0 ? 'arriba' : 'abajo'}</strong> de tu plan (${money(m.planeado)}). Por esto:</p>
+      <ul class="plain cm-lista cm-aj">${m.ajustes.map((x) => `<li><span class="cm-n">${esc(x.nombre)}<small>${esc(x.motivo)}</small></span><span class="num ${x.monto > 0 ? 'danger-t' : 'ok-t'}">${x.monto > 0 ? '+' : '−'}${money(Math.abs(x.monto))}</span></li>`).join('')}</ul>`}
+    ${m.faltan.length ? `<details class="cm-det" open><summary>Lo que falta en ${mes} · ${money(m.pendiente)}</summary>
+      ${pagos.length ? `<p class="eyebrow">Pagos con fecha (${pagos.length})</p><ul class="plain cm-lista">${pagos.map(filaFalta).join('')}</ul><div class="cm-sub"><span>Subtotal pagos</span><span class="num">${money(sum(pagos))}</span></div>` : ''}
+      ${sobres.length ? `<p class="eyebrow">Presupuestos que se van gastando (${sobres.length})${info('Comida, súper, gasolina… no son un solo pago: se van gastando y los registras en Gasto diario. Aquí ves lo que te queda de cada uno este mes.', 'Presupuestos')}</p><ul class="plain cm-lista">${sobres.map(filaFalta).join('')}</ul><div class="cm-sub"><span>Subtotal presupuestos</span><span class="num">${money(sum(sobres))}</span></div>` : ''}
+      <div class="cm-tot"><span>Total que falta</span><span class="num">${money(m.pendiente)}</span></div>
+    </details>` : `<p class="small muted">${futuro ? 'Nada programado para este mes.' : 'Ya no falta nada este mes.'}</p>`}
+    ${m.porConfirmarLista.length ? `<details class="cm-det"><summary>Por confirmar · ${money(m.porConfirmar)}</summary>
+      <ul class="plain cm-lista">${m.porConfirmarLista.map(filaFalta).join('')}</ul>
+      <p class="small muted">Ya pasó su fecha. Confírmalos en Pagos o en la lista de abajo para que cuenten como gastados.</p></details>` : ''}
   </section>`;
 }
+
+const fechasPend = (f) => {
+  const xs = (f._faltan || []);
+  if (xs.length > 1) return `Faltan ${xs.length} pagos · ${money(f.pendiente)} (${xs.map((x) => diaMes(x.fecha)).join(' y ')})`;
+  return `Falta · ${money(f.pendiente)}${f.proxima ? ' · ' + diaMes(f.proxima) : ''}`;
+};
 
 /** Línea de estado de un gasto en el mes. */
 function estadoFila(f) {
@@ -145,14 +178,14 @@ function estadoFila(f) {
   const prox = f.proxima ? ` · ${Number(f.proxima.slice(8))} ${MESES[Number(f.proxima.slice(5, 7)) - 1].slice(0, 3)}` : '';
   switch (f.estado) {
     case 'hecho': return { clase: 'g-hecho', txt: `<small class="g-est est-ok">✓ Hecho este mes · ${money(f.real)}</small>` };
-    case 'parcial': return { clase: 'g-parcial', txt: `<small class="g-est est-ok">✓ ${money(f.real)} hecho</small><small class="g-est est-pend">Falta ${money(f.pendiente)}${prox}</small>` };
+    case 'parcial': return { clase: 'g-parcial', txt: `<small class="g-est est-ok">✓ ${money(f.real)} hecho</small><small class="g-est est-pend">${fechasPend(f)}</small>` };
     case 'porconfirmar': return { clase: 'g-conf', txt: `<small class="g-est est-conf">⏳ Por confirmar · ${money(f.porConfirmar)}</small>${f.real ? `<small class="g-est est-ok">✓ ${money(f.real)} hecho</small>` : ''}` };
-    case 'pendiente': return { clase: 'g-pend', txt: `<small class="g-est est-pend">Pendiente · ${money(f.pendiente)}${prox}</small>` };
+    case 'pendiente': return { clase: 'g-pend', txt: `<small class="g-est est-pend">${fechasPend(f)}</small>` };
     case 'omitido': return { clase: 'g-omit', txt: `<small class="g-est est-omit">No se hizo este mes</small>` };
     case 'nomes': return { clase: 'g-nomes', txt: `<small class="g-est est-omit">No toca este mes</small>` };
     case 'sobre': {
       const lleno = f.planeado && f.real >= f.planeado;
-      return { clase: lleno ? 'g-hecho' : f.real ? 'g-parcial' : 'g-pend', txt: `<small class="g-est ${f.real > f.planeado ? 'est-conf' : f.real ? 'est-ok' : 'est-pend'}">${f.real ? `Llevas ${money(f.real)} de ${money(f.planeado)} este mes` : `Sin gastar aún · ${money(f.planeado)} este mes`}</small>` };
+      return { clase: lleno ? 'g-hecho' : f.real ? 'g-parcial' : 'g-pend', txt: `<small class="g-est ${f.real > f.planeado ? 'est-conf' : f.real ? 'est-ok' : 'est-pend'}">${f.real ? `Llevas ${money(f.real)} de ${money(f.planeado)} · te quedan ${money(Math.max(0, f.planeado - f.real))}` : `Presupuesto del mes · ${money(f.planeado)} sin usar`}</small>` };
     }
     default: return { clase: '', txt: '' };
   }
@@ -161,13 +194,14 @@ function estadoFila(f) {
 views.vida = () => {
   const nivel = state.data.perfil.nivelPresupuesto;
   const list = state.data.gastos.filter((x) => !x.archivado);
-  const mes = E.estadoMesGastos(state.data, state.hoy);
+  const mes = E.estadoMesGastos(state.data, state.hoy, state.mesGastos);
+  for (const [id, f] of mes.filas) f._faltan = mes.faltan.filter((x) => x.gastoId === id && !x.sobre);
   const ORDEN = { porconfirmar: 0, pendiente: 1, parcial: 1, sobre: 2, hecho: 3, omitido: 4, nomes: 5 };
-  const cols = [{ t: 'Concepto' }, { t: 'Frecuencia', hideSm: true }, { t: 'Lo mínimo', num: true, hideSm: true, det: true }, { t: 'En tu plan', num: true }];
+  const cols = [{ t: 'Concepto' }, { t: 'Frecuencia', hideSm: true }, { t: 'Lo mínimo', num: true, hideSm: true, det: true }, { t: `En ${nombreMes(mes.mes)}`, num: true }];
   const rows = list.map((x) => ({ x, f: mes.filas.get(x.id) })).sort((a, b) => ((ORDEN[a.f?.estado] ?? 9) - (ORDEN[b.f?.estado] ?? 9)) || String(a.f?.proxima || '9').localeCompare(String(b.f?.proxima || '9'))).map(({ x, f }) => ({
     clase: estadoFila(f).clase,
     id: x.id, aria: x.nombre, buscar: [x.nombre, x.notas, S.CATEGORIAS_GASTO[x.categoria], x.esencial ? 'esencial' : 'no esencial', freqCorta(x.rec), { hecho: 'hecho confirmado', parcial: 'hecho pendiente', porconfirmar: 'por confirmar', pendiente: 'pendiente', omitido: 'no se hizo', nomes: 'no toca' }[f?.estado] || ''].join(' '),
-    cells: [`<strong>${esc(x.nombre)}</strong><small>${esc((S.CATEGORIAS_GASTO[x.categoria] || '').split(' (')[0])} ${x.esencial ? pill('esencial', 'ok') : pill('no esencial')}</small>${estadoFila(mes.filas.get(x.id)).txt}${mes.filas.get(x.id)?.control === 'sobre' ? '' : (() => { const st = E.estadoSobre(state.data, x, state.hoy); return st.ventana && st.usado > 0 ? `<small class="sobre-mini ${st.queda < 0 ? 'danger-t' : ''}">Llevas ${money(st.usado)} de ${money(st.planeado)}${st.queda >= 0 ? ` · te quedan ${money(st.queda)}` : ` · te pasaste ${money(-st.queda)}`}</small>` : ''; })()}${x.notas ? `<small class="nota-corta">${esc(x.notas.length > 70 ? x.notas.slice(0, 70) + '…' : x.notas)}</small>` : ''}`, esc(freqCorta(x.rec)), money(x.minimo), money(E.budgetAmount(x, nivel))],
+    cells: [`<strong>${esc(x.nombre)}</strong><small>${esc((S.CATEGORIAS_GASTO[x.categoria] || '').split(' (')[0])} ${x.esencial ? pill('esencial', 'ok') : pill('no esencial')}</small>${estadoFila(mes.filas.get(x.id)).txt}${mes.filas.get(x.id)?.control === 'sobre' ? '' : (() => { const st = E.estadoSobre(state.data, x, state.hoy); return st.ventana && st.usado > 0 ? `<small class="sobre-mini ${st.queda < 0 ? 'danger-t' : ''}">Llevas ${money(st.usado)} de ${money(st.planeado)}${st.queda >= 0 ? ` · te quedan ${money(st.queda)}` : ` · te pasaste ${money(-st.queda)}`}</small>` : ''; })()}${x.notas ? `<small class="nota-corta">${esc(x.notas.length > 70 ? x.notas.slice(0, 70) + '…' : x.notas)}</small>` : ''}`, esc(freqCorta(x.rec)), money(x.minimo), (() => { const f = mes.filas.get(x.id), c = E.budgetAmount(x, nivel); if (!f) return money(c); return `${money(f.planeado)}${f.veces > 1 ? `<small class="muted">${f.veces} × ${money(c)}</small>` : !f.veces ? `<small class="muted">cada vez ${money(c)}</small>` : ''}`; })()],
   }));
   return `
     ${pageHead({ crumb: 'Mi dinero', title: 'Lo que gasto', sub: 'Tus gastos para vivir: casa, comida, transporte, negocio. CERO nunca recorta debajo de tu mínimo.', actions: `<button class="btn primary" data-act="nuevo-gasto">${icon('plus', 18)} Agregar gasto</button>` })}

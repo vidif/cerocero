@@ -463,46 +463,56 @@ function sobreDe(data, t) {
  * hasta el día antes de la siguiente. Por ejemplo, súper semanal del sábado al viernes.
  */
 /**
- * Cómo va cada gasto en el mes de «hoy»: qué ya se gastó (confirmado o registrado en su sobre),
- * qué falta por gastar y qué ya pasó pero no has confirmado. Sirve para saber cuánto llevas,
- * cuánto falta y si vas por encima o por debajo de lo planeado.
+ * Control de gastos de un mes: qué ya se gastó, qué falta (con fecha) y qué falta confirmar.
+ * Todo cuadra: plan del mes + ajustes = ya gastado + por confirmar + falta = así cierra el mes.
+ * `mes` es 'AAAA-MM' (por defecto, el mes de hoy).
  */
-export function estadoMesGastos(data, hoy) {
-  const vacio = { desde: null, hasta: null, filas: new Map(), planeado: 0, confirmado: 0, pendiente: 0, porConfirmar: 0, proyectado: 0, diferencia: 0, hechos: 0, total: 0 };
+export function estadoMesGastos(data, hoy, mes) {
+  const vacio = { desde: null, hasta: null, mes: null, filas: new Map(), faltan: [], porConfirmarLista: [], ajustes: [], planeado: 0, confirmado: 0, pendiente: 0, porConfirmar: 0, proyectado: 0, diferencia: 0, hechos: 0, total: 0 };
   if (!isValidISO(hoy)) return vacio;
-  const desde = hoy.slice(0, 8) + '01';
+  const desde = (mes && /^\d{4}-\d{2}$/.test(mes) ? mes : hoy.slice(0, 7)) + '-01';
   const hasta = addDays(addMonthsClamped(desde, 1, 1), -1);
   const nivel = data.perfil?.nivelPresupuesto || 'habitual';
   const { reales, omitidos } = resolucionesGasto(data);
-  const filas = new Map();
+  const filas = new Map(), faltan = [], porConfirmarLista = [], ajustes = [];
   const tot = { planeado: 0, confirmado: 0, pendiente: 0, porConfirmar: 0 };
+  const ajuste = (g, monto, motivo) => { if (monto) ajustes.push({ gastoId: g.id, nombre: g.nombre, monto, motivo }); };
   for (const g of (data.gastos || []).filter((x) => !x.archivado)) {
     const monto = budgetAmount(g, nivel);
     const control = controlDe(data, g);
     const occ = expandRecurrence(g.rec, desde, hasta);
     const planeado = occ.length * monto;
-    const f = { control, planeado, real: 0, pendiente: 0, porConfirmar: 0, hechas: 0, veces: occ.length, omitidas: 0, proxima: null, ultima: null, estado: 'nomes' };
+    const f = { control, monto, planeado, real: 0, pendiente: 0, porConfirmar: 0, hechas: 0, veces: occ.length, omitidas: 0, proxima: null, ultima: null, estado: 'nomes' };
     if (control === 'sobre') {
       f.real = gastosDia(data).filter((t) => t.gastoId === g.id && t.fecha >= desde && t.fecha <= hasta && transactionApplies(t, data.perfil)).reduce((a, t) => a + t.monto, 0);
       f.pendiente = Math.max(0, planeado - f.real);
       f.proxima = occ.find((x) => x >= hoy) || null;
       f.estado = occ.length || f.real ? 'sobre' : 'nomes';
+      if (f.pendiente) faltan.push({ gastoId: g.id, nombre: g.nombre, fecha: f.proxima, monto: f.pendiente, sobre: true, planeado, usado: f.real });
+      if (f.real > planeado) ajuste(g, f.real - planeado, planeado ? 'te pasaste de lo planeado' : 'gastaste sin tenerlo planeado este mes');
     } else {
-      const fechas = occ.map((x) => ({ prog: x }));
+      const fechas = occ.map((x) => ({ prog: x, delMes: true }));
       // Pagos de meses anteriores que pospusiste para este mes.
       for (const o of omitidos.values()) {
-        if (o.gastoId === g.id && o.motivo === 'despues' && o.fechaProgramada < desde && o.fechaNueva >= desde && o.fechaNueva <= hasta && !reales.has(claveGasto(g.id, o.fechaProgramada))) fechas.push({ prog: o.fechaProgramada });
+        if (o.gastoId === g.id && o.motivo === 'despues' && o.fechaProgramada < desde && o.fechaNueva >= desde && o.fechaNueva <= hasta && !reales.has(claveGasto(g.id, o.fechaProgramada))) fechas.push({ prog: o.fechaProgramada, delMes: false });
       }
-      for (const { prog } of fechas) {
+      for (const { prog, delMes } of fechas) {
         const k = claveGasto(g.id, prog);
         const r = reales.get(k), o = omitidos.get(k);
-        if (r) { f.real += r.monto; f.hechas += 1; if (!f.ultima || r.fecha > f.ultima) f.ultima = r.fecha || prog; continue; }
-        if (o && o.motivo !== 'despues') { f.omitidas += 1; continue; }
+        if (r) {
+          f.real += r.monto; f.hechas += 1; if (!f.ultima || (r.fecha || prog) > f.ultima) f.ultima = r.fecha || prog;
+          if (r.monto !== monto) ajuste(g, r.monto - monto, r.monto > monto ? 'costó más de lo planeado' : 'costó menos de lo planeado');
+          continue;
+        }
+        if (o && o.motivo !== 'despues') { f.omitidas += 1; ajuste(g, -monto, 'no se hizo'); continue; }
         const fecha = o?.fechaNueva || prog;
-        if (fecha > hasta) continue; // se pospuso para otro mes
+        if (fecha > hasta) { ajuste(g, -monto, 'lo pasaste para otro mes'); continue; }
         const m = monto + (o?.recargo || 0);
-        if (fecha <= hoy) f.porConfirmar += m;
-        else { f.pendiente += m; if (!f.proxima || fecha < f.proxima) f.proxima = fecha; }
+        if (!delMes) ajuste(g, m, 'viene pospuesto del mes pasado');
+        else if (o?.recargo) ajuste(g, o.recargo, 'recargo por pagarlo después');
+        const item = { gastoId: g.id, nombre: g.nombre, fecha, fechaProgramada: prog, monto: m, pospuesto: !!o };
+        if (fecha <= hoy) { f.porConfirmar += m; porConfirmarLista.push(item); }
+        else { f.pendiente += m; faltan.push(item); if (!f.proxima || fecha < f.proxima) f.proxima = fecha; }
       }
       f.veces = fechas.length;
       if (!fechas.length) f.estado = 'nomes';
@@ -514,9 +524,13 @@ export function estadoMesGastos(data, hoy) {
     filas.set(g.id, f);
     tot.planeado += planeado; tot.confirmado += f.real; tot.pendiente += f.pendiente; tot.porConfirmar += f.porConfirmar;
   }
+  const porFecha = (a, b) => String(a.fecha || '9').localeCompare(String(b.fecha || '9'));
   const proyectado = tot.confirmado + tot.pendiente + tot.porConfirmar;
   const lista = [...filas.values()].filter((x) => x.estado !== 'nomes');
-  return { desde, hasta, filas, ...tot, proyectado, diferencia: proyectado - tot.planeado, hechos: lista.filter((x) => x.estado === 'hecho').length, total: lista.length };
+  return {
+    desde, hasta, mes: desde.slice(0, 7), filas, faltan: faltan.sort(porFecha), porConfirmarLista: porConfirmarLista.sort(porFecha), ajustes,
+    ...tot, proyectado, diferencia: proyectado - tot.planeado, hechos: lista.filter((x) => x.estado === 'hecho').length, total: lista.length,
+  };
 }
 
 export function ventanaSobre(g, fecha) {

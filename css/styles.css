@@ -929,3 +929,21 @@ tr.g-pend td.lead { box-shadow: inset 4px 0 0 var(--borde); }
 tr.g-nomes td, tr.g-omit td { opacity: .6; }
 .g-est { width: fit-content; }
 tr.g-hecho td.lead, tr.g-parcial td.lead, tr.g-conf td.lead, tr.g-pend td.lead { padding-left: 14px; }
+/* Control del mes (v0.6.2) */
+.mes-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; }
+.mes-nav .btn { font-size: 1.4rem; min-width: 44px; }
+.mes-t { margin: 0; font-size: 1.25rem; }
+.mc-plan { background: var(--papel-2); border: 1px solid var(--borde); }
+.cuenta { border: 1px dashed var(--borde); border-radius: 12px; padding: 8px 12px; margin: 6px 0 4px; font-size: .9rem; }
+.cuenta > div { display: flex; justify-content: space-between; padding: 3px 0; }
+.cuenta-t { border-top: 1px solid var(--borde); margin-top: 4px; padding-top: 6px !important; font-weight: 700; }
+.cm-det { margin-top: 10px; border-top: 1px solid var(--borde); padding-top: 8px; }
+.cm-det summary { font-weight: 700; cursor: pointer; padding: 6px 0; }
+.cm-lista { margin: 4px 0; }
+.cm-lista li { display: grid; grid-template-columns: 54px 1fr auto; gap: 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--borde); font-size: .9rem; }
+.cm-aj li { grid-template-columns: 1fr auto; }
+.cm-f { color: var(--muted); font-size: .8rem; }
+.cm-n small { display: block; color: var(--muted); font-size: .74rem; }
+.cm-sub, .cm-tot { display: flex; justify-content: space-between; padding: 6px 0; font-size: .88rem; color: var(--muted); }
+.cm-tot { font-weight: 800; font-size: 1rem; color: var(--tinta); border-top: 2px solid var(--tinta); margin-top: 6px; padding-top: 8px; }
+.center { text-align: center; }

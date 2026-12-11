@@ -628,3 +628,29 @@ test('estadoMesGastos: ya gastado, falta por gastar y por confirmar del mes', as
   assert.equal(m.diferencia, 14000);
   assert.equal(m.total, 4); assert.equal(m.hechos, 1);
 });
+
+test('estadoMesGastos cuadra: plan + ajustes = gastado + por confirmar + falta', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.perfil.fechaInicial = '2026-11-01'; d.perfil.saldoInicial = 1000000; d.perfil.nivelPresupuesto = 'habitual';
+  d.gastos.push({ id: 'luz', nombre: 'Luz', categoria: 'servicios', habitual: 75000, minimo: 75000, rec: { freq: 'mensual', inicio: '2026-11-03' } });
+  d.gastos.push({ id: 'net', nombre: 'Internet', categoria: 'servicios', habitual: 50000, minimo: 50000, rec: { freq: 'mensual', inicio: '2026-11-07' } });
+  d.gastos.push({ id: 'renta', nombre: 'Renta', categoria: 'vivienda', habitual: 340000, minimo: 340000, rec: { freq: 'mensual', inicio: '2026-11-28' } });
+  d.gastos.push({ id: 'super', nombre: 'Súper', categoria: 'alimentacion', habitual: 100000, minimo: 100000, rec: { freq: 'semanal', inicio: '2026-12-05' } });
+  d.transacciones.push(
+    { id: 't1', tipo: 'gasto_real', gastoId: 'luz', fechaProgramada: '2026-12-03', fecha: '2026-12-04', monto: 89000 },
+    { id: 't2', tipo: 'gasto_omitido', gastoId: 'net', fechaProgramada: '2026-12-07', fecha: '2026-12-08', monto: 0, motivo: 'no_se_hizo' },
+    { id: 't3', tipo: 'gasto_omitido', gastoId: 'renta', fechaProgramada: '2026-11-28', fecha: '2026-11-29', monto: 0, motivo: 'despues', fechaNueva: '2026-12-02', recargo: 20000 },
+    { id: 't4', tipo: 'gasto_omitido', gastoId: 'renta', fechaProgramada: '2026-12-28', fecha: '2026-12-08', monto: 0, motivo: 'despues', fechaNueva: '2027-01-02' },
+    { id: 't5', tipo: 'gasto_dia', gastoId: 'super', fecha: '2026-12-06', monto: 130000, categoria: 'super' },
+  );
+  const m = E2.estadoMesGastos(d, '2026-12-10');
+  const suma = (xs) => xs.reduce((a, x) => a + x.monto, 0);
+  assert.equal(m.planeado + suma(m.ajustes), m.proyectado);
+  assert.equal(suma(m.faltan), m.pendiente);
+  assert.equal(suma(m.porConfirmarLista), m.porConfirmar);
+  assert.equal(m.porConfirmar, 360000); // renta pospuesta de noviembre con recargo
+  const ene = E2.estadoMesGastos(d, '2026-12-10', '2027-01');
+  assert.equal(ene.mes, '2027-01'); assert.equal(ene.planeado + suma(ene.ajustes), ene.proyectado);
+});
