@@ -246,7 +246,7 @@ actions.salir = async () => {
   ui.render();
 };
 actions['cambiar-clave'] = () => openDialog('Cambiar contraseña', `
-  <div class="field" data-field="actual"><label for="f_act">Contraseña actual</label><input id="f_act" name="actual" type="password" autocomplete="current-password" required><p class="ferr" hidden></p></div>
+  <div class="field" data-field="actual"><label for="f_act">Contraseña actual</label><input id="f_act" name="actual" type="password" data-ojo="no" autocomplete="current-password" required><p class="ferr" hidden></p></div>
   <div class="field" data-field="nueva"><label for="f_nue">Nueva contraseña</label><input id="f_nue" name="nueva" type="password" autocomplete="new-password" minlength="8" required><small class="help">Mínimo 8 caracteres.</small><p class="ferr" hidden></p></div>`,
 (fd, errs) => {
   const nueva = String(fd.get('nueva') || '');
