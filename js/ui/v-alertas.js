@@ -79,7 +79,7 @@ views.alertas = () => {
   const notifOk = 'Notification' in window && !enMarco();
   const permiso = notifOk ? Notification.permission : 'no';
   return `
-    ${pageHead({ crumb: 'Pagos', title: 'Próximos pagos', sub: 'Lo que tienes que pagar y cuándo, con tiempo para no generar recargos.', actions: `<a class="btn sm" href="#calendario">${icon('calendar', 16)} Ver en calendario</a>` })}
+    ${pageHead({ crumb: 'Pagos', title: 'Próximos pagos', sub: 'Lo que tienes que pagar y cuándo, con tiempo para no generar recargos.' })}
     ${tabsDe('alertas')}
     ${siguiente(al)}
     ${listaPorConfirmar()}

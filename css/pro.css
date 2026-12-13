@@ -1,0 +1,78 @@
+/* =====================================================================
+   CERO · capa «Pro» (v0.8): navegación para celular y estilo más limpio.
+   Para volver al estilo anterior basta con quitar esta hoja de index.html.
+   ===================================================================== */
+
+/* ---- Base: números alineados, tipografía más tranquila, tarjetas sobrias ---- */
+:root { --radio: 16px; --sombra: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .05); }
+:root[data-tema=confianza]:not([data-theme=dark]), :root:not([data-tema]) { --bg: #f3f5f9; }
+body { font-size: 15.5px; }
+.num, .stat-v, .amount, .mc strong, td, .cuenta .num, .pm-r .num { font-variant-numeric: tabular-nums; }
+.card { border-color: color-mix(in srgb, var(--borde) 75%, transparent); box-shadow: var(--sombra); }
+.card h2 { font-size: 1.06rem; }
+.btn { border-radius: 12px; font-weight: 700; }
+.btn.primary { box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
+.pill { font-weight: 600; letter-spacing: 0; }
+.eyebrow { letter-spacing: .02em; }
+
+/* ---- Botón «Registrar» en la barra lateral (escritorio) ---- */
+.side-mas { width: 100%; margin: .2rem 0 .8rem; }
+
+/* ---- Hoja «+ Registrar» ---- */
+.rapida-fondo { position: fixed; inset: 0; z-index: 40; background: rgba(10, 20, 40, .38); animation: rp-in .15s ease-out; }
+.rapida { position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; background: var(--papel); border-radius: 22px 22px 0 0; padding: .9rem 1rem calc(1rem + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px rgba(10, 20, 40, .18); display: grid; gap: .35rem; animation: rp-up .2s ease-out; max-width: 560px; margin: 0 auto; }
+.rapida::before { content: ""; width: 40px; height: 4px; border-radius: 99px; background: var(--borde); justify-self: center; margin-bottom: .3rem; }
+.rapida-h { display: flex; justify-content: space-between; align-items: center; padding: 0 .2rem .3rem; font-size: 1.02rem; }
+.rapida-i { appearance: none; border: 1px solid var(--borde); background: var(--papel); border-radius: 14px; padding: .7rem .8rem; display: grid; grid-template-columns: 40px 1fr; gap: .75rem; align-items: center; text-align: left; cursor: pointer; color: var(--tinta); font: inherit; min-height: 58px; }
+.rapida-i:hover { background: var(--soft); }
+.rapida-i strong { display: block; font-size: .95rem; }
+.rapida-i small { display: block; color: var(--muted); font-size: .8rem; }
+.rapida-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--soft); color: var(--pri-t); }
+.rapida-i.destacada { background: linear-gradient(135deg, var(--pri), color-mix(in srgb, var(--pri) 55%, var(--pos))); border-color: transparent; color: #fff; }
+.rapida-i.destacada small { color: rgba(255, 255, 255, .8); }
+.rapida-i.destacada .rapida-ic { background: rgba(255, 255, 255, .18); color: #fff; }
+@keyframes rp-up { from { transform: translateY(30px); opacity: 0; } }
+@keyframes rp-in { from { opacity: 0; } }
+@media (min-width: 960px) { .rapida { left: auto; right: 24px; bottom: 24px; width: 380px; border-radius: 20px; } .rapida::before { display: none; } }
+
+/* ---- Teléfono y tableta ---- */
+@media (max-width: 959px) {
+  /* Encabezado compacto: logo, vista, campana y perfil */
+  .topbar { padding-top: max(.45rem, env(safe-area-inset-top)); padding-bottom: .45rem; gap: .5rem; }
+  .topbar .brand-t { display: none; }
+  .topbar .seg button { padding: .3rem .65rem; font-size: .78rem; min-height: 32px; }
+  .topbar .avatar.sm { width: 34px; height: 34px; font-size: .8rem; }
+
+  /* La página se acomoda: primero las pestañas (fijas arriba), luego el título */
+  .page { display: flex; flex-direction: column; padding-top: .6rem; }
+  .page > .alert-strip, .page > .toast { order: -2; }
+  .page > .tabs { order: -1; }
+  .tabs { position: sticky; top: var(--tb-h, 52px); z-index: 15; margin: 0 calc(-1 * max(4vw, 16px)) .7rem; padding: .45rem max(4vw, 16px); gap: .4rem; border-bottom: 0; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .tabs a { min-height: 36px; padding: .35rem .85rem; border: 1px solid var(--borde); border-bottom-width: 1px; margin: 0; border-radius: 99px; background: var(--papel); font-size: .86rem; color: var(--muted); }
+  .tabs a.on { background: var(--pri); border-color: var(--pri); color: #fff; }
+  :root[data-tema=vibrante] .tabs a.on { color: #fff; }
+
+  /* Título de la página más compacto */
+  .page-head { margin: 0 0 .8rem; gap: .6rem; align-items: center; }
+  .page-head .crumb { display: none; }
+  .page-head h1 { font-size: 1.45rem; }
+  .ph-sub { font-size: .88rem; margin-top: .2rem; }
+  body.vista-detallada .page-head .ph-sub { display: none; }
+  .ph-actions .btn { min-height: 40px; padding: .5rem .85rem; font-size: .85rem; }
+
+  .card { padding: 1rem; margin-bottom: .8rem; }
+
+  /* Barra inferior con botón central «+» */
+  .bottomnav { grid-template-columns: repeat(2, minmax(0, 1fr)) 72px repeat(2, minmax(0, 1fr)); align-items: end; box-shadow: 0 -2px 14px rgba(16, 24, 40, .06); }
+  .bottomnav a { min-height: 56px; font-size: .68rem; }
+  .bottomnav a.on::before { left: 32%; right: 32%; background: var(--pri); }
+  .nav-mas { appearance: none; border: 0; background: none; padding: 0 0 .55rem; display: grid; place-items: center; cursor: pointer; }
+  .nav-mas span { width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--pri), color-mix(in srgb, var(--pri) 50%, var(--pos))); box-shadow: 0 6px 16px color-mix(in srgb, var(--pri) 35%, transparent); transform: translateY(-14px); transition: transform .15s; }
+  .nav-mas.abierto span { transform: translateY(-14px) rotate(90deg); }
+  .bottomnav { z-index: 42; }
+  .rapida { bottom: calc(60px + env(safe-area-inset-bottom)); left: 8px; right: 8px; border-radius: 22px; padding-bottom: 1rem; }
+}
+@media (min-width: 960px) { .nav-mas { display: none; } }
+
+/* La hoja ya no necesita el menú flotante de antes */
+.flotante { display: none !important; }

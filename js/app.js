@@ -2,7 +2,7 @@
  * CERO · arranque de la interfaz v0.2 (plataforma).
  * La interfaz está dividida por pantallas en js/ui/. Aquí solo se enruta y se escuchan eventos.
  */
-import { state, views, actions, ui, recompute, store, E, aplicarVista, closeDialog, icon } from './ui/core.js';
+import { state, views, actions, ui, recompute, store, E, aplicarVista, closeDialog, icon, keepScroll } from './ui/core.js';
 import { shell, aplicarTema } from './ui/shell.js';
 import { onboarding, forms, importar, tour, tourPendiente } from './ui/v-perfil.js';
 import * as nube from './nube.js';
@@ -45,25 +45,19 @@ ui.render = () => {
 
 /** Pestañas deslizables: la activa siempre a la vista y una sombra indica que hay más. */
 /** Atajos flotantes: un botón pequeño que se despliega al tocarlo y se cierra al elegir o tocar fuera. */
-actions.atajos = () => {
-  state.atajosAbiertos = !state.atajosAbiertos;
-  const f = document.querySelector('.flotante');
-  if (!f) return;
-  f.classList.toggle('abierto', state.atajosAbiertos);
-  const b = f.querySelector('.fl-toggle');
-  b.setAttribute('aria-expanded', String(state.atajosAbiertos));
-  b.setAttribute('aria-label', state.atajosAbiertos ? 'Cerrar atajos' : 'Abrir atajos');
-  b.innerHTML = state.atajosAbiertos ? icon('close', 18) : icon('plus', 20);
-};
+actions.atajos = () => keepScroll(() => { state.atajosAbiertos = !state.atajosAbiertos; ui.render(); });
+// Al elegir una opción de la hoja «+», se cierra antes de abrir lo elegido.
 document.addEventListener('click', (e) => {
-  if (!state.atajosAbiertos) return;
-  const dentro = e.target.closest('.flotante');
-  const eligio = e.target.closest('.fl-menu a, .fl-menu button');
-  if (!dentro || eligio) { state.atajosAbiertos = false; document.querySelector('.flotante')?.classList.remove('abierto'); const b = document.querySelector('.fl-toggle'); if (b) { b.setAttribute('aria-expanded', 'false'); b.innerHTML = icon('plus', 20); } }
+  if (!state.atajosAbiertos || !e.target.closest?.('[data-cerrar-rapida], a[href^="#"]')) return;
+  state.atajosAbiertos = false;
+  document.querySelectorAll('.rapida, .rapida-fondo').forEach((n) => n.remove());
+  document.querySelector('.nav-mas')?.classList.remove('abierto');
 }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.atajosAbiertos) actions.atajos(); });
 
 function pestanas() {
+  const tb = document.querySelector('.topbar');
+  if (tb) document.documentElement.style.setProperty('--tb-h', `${tb.offsetHeight}px`);
   for (const t of document.querySelectorAll('.tabs')) {
     const on = t.querySelector('a.on');
     if (on) t.scrollLeft = Math.max(0, on.offsetLeft - (t.clientWidth - on.offsetWidth) / 2);

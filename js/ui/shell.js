@@ -45,10 +45,21 @@ function franja(route, al) {
   return `<div class="alert-strip" role="alert">${icon('bell', 18)}<span>${txt} Pagar a tiempo evita recargos.</span><a class="btn xs" href="#alertas">Ver</a></div>`;
 }
 
-/** Accesos rápidos flotantes (prueba): Deudas, Ingresos y Gastos en cualquier pantalla menos Perfil. */
-const ACCESOS = [['deudas', 'Deudas', 'debt'], ['ingresos', 'Ingresos', 'income'], ['vida', 'Estilo de vida', 'life']];
-function flotante(route) {
-  return `<nav class="flotante ${state.atajosAbiertos ? 'abierto' : ''}" aria-label="Accesos rápidos"><button type="button" class="fl-toggle" data-act="atajos" aria-expanded="${!!state.atajosAbiertos}" aria-label="${state.atajosAbiertos ? 'Cerrar atajos' : 'Abrir atajos'}">${state.atajosAbiertos ? icon('close', 18) : icon('plus', 20)}</button><div class="fl-menu"><button type="button" class="fl-gasto" data-act="gasto-rapido" aria-label="Registrar gasto diario">${icon('plus', 18)}<span>Gasto diario</span></button><button type="button" class="fl-res" data-act="resumen-pagos">${icon('bell', 16)}<span>Resumen de pagos</span></button><span class="fl-sep" aria-hidden="true"></span>${ACCESOS.map(([r, l, i]) => `<a href="#${r}" class="${r === route ? 'on' : ''}" ${r === route ? 'aria-current="page"' : ''}>${icon(i, 18)}<span>${l}</span></a>`).join('')}</div></nav>`;
+/** Botón central «+»: hoja con lo que más se registra, a un toque desde cualquier pantalla. */
+const RAPIDAS = [
+  ['gasto-rapido', 'plus', 'Gasto del día', 'La tiendita, la cena, la recarga…', 'destacada'],
+  ['nueva-deuda', 'debt', 'Deuda o préstamo', 'Tarjeta, crédito, préstamo de alguien'],
+  ['nuevo-ingreso', 'income', 'Ingreso', 'Sueldo, pensión, ventas'],
+  ['nuevo-gasto', 'life', 'Gasto fijo', 'Renta, luz, internet, colegiatura'],
+  ['resumen-pagos', 'bell', 'Enviar resumen de pagos', 'Por WhatsApp o copiar'],
+];
+function hojaRapida() {
+  if (!state.atajosAbiertos) return '';
+  return `<div class="rapida-fondo" data-act="atajos" aria-hidden="true"></div>
+  <section class="rapida" role="dialog" aria-label="Registrar algo">
+    <div class="rapida-h"><strong>¿Qué quieres registrar?</strong><button type="button" class="btn xs ghost" data-act="atajos" aria-label="Cerrar">${icon('close', 18)}</button></div>
+    ${RAPIDAS.map(([act, ic, t, d, cls]) => `<button type="button" class="rapida-i ${cls || ''}" data-act="${act}" data-cerrar-rapida="1"><span class="rapida-ic">${icon(ic, 20)}</span><span><strong>${t}</strong><small>${d}</small></span></button>`).join('')}
+  </section>`;
 }
 
 export function shell(route, content) {
@@ -62,6 +73,7 @@ export function shell(route, content) {
   <div class="app">
     <aside class="side" aria-label="Navegación principal">
       <a class="brand" href="#inicio" aria-label="CERO, inicio"><span class="logo">0</span><span class="brand-t">CERO<small>Tu libertad tiene una fecha</small></span></a>
+      <button type="button" class="btn primary side-mas" data-act="atajos">${icon('plus', 18)} Registrar</button>
       <nav>${SECCIONES.map((x) => {
         const on = x.id === sec.id;
         return `<a href="#${x.tabs[0][0]}" class="nav-i ${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(x.icono)}<span class="nav-t"><span>${x.nombre}</span><small>${x.pregunta}</small></span>${badge(x.id, true)}</a>
@@ -77,9 +89,9 @@ export function shell(route, content) {
         <a class="bell ${urgentes ? 'has' : ''}" href="#alertas" aria-label="Pagos${urgentes ? `: ${urgentes} urgentes` : ''}">${icon('bell', 22)}${urgentes ? `<span class="badge-n">${urgentes > 9 ? '9+' : urgentes}</span>` : ''}</a>
         <a class="avatar sm" href="#perfil" aria-label="Perfil y ajustes">${esc(iniciales(state.data?.perfil?.nombre))}</a>
       </header>
-      <main id="main" class="page ${sec.id !== 'perfil' ? 'con-flotante' : ''}">${franja(route, al)}${state.cambio && route !== 'inicio' ? `<div class="toast" role="status"><strong>Listo:</strong> ${esc(state.cambio.texto)} <button class="link" data-act="cerrar-cambio" aria-label="Cerrar">×</button></div>` : ''}${content}</main>
-      ${sec.id !== 'perfil' ? flotante(route) : ''}
+      <main id="main" class="page">${franja(route, al)}${state.cambio && route !== 'inicio' ? `<div class="toast" role="status"><strong>Listo:</strong> ${esc(state.cambio.texto)} <button class="link" data-act="cerrar-cambio" aria-label="Cerrar">×</button></div>` : ''}${content}</main>
+      ${hojaRapida()}
     </div>
   </div>
-  <nav class="bottomnav" aria-label="Navegación">${SECCIONES.map((x) => { const on = x.id === sec.id; return `<a href="#${x.tabs[0][0]}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(x.icono, 22)}<span>${x.nombre}</span>${badge(x.id)}</a>`; }).join('')}</nav>`;
+  <nav class="bottomnav" aria-label="Navegación">${SECCIONES.filter((x) => x.id !== 'perfil').map((x, k) => { const on = x.id === sec.id; return `${k === 2 ? `<button type="button" class="nav-mas ${state.atajosAbiertos ? 'abierto' : ''}" data-act="atajos" aria-expanded="${!!state.atajosAbiertos}" aria-label="Registrar algo"><span>${icon(state.atajosAbiertos ? 'close' : 'plus', 24)}</span></button>` : ''}<a href="#${x.tabs[0][0]}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(x.icono, 22)}<span>${x.nombre === 'Mis planes' ? 'Planes' : x.nombre}</span>${badge(x.id)}</a>`; }).join('')}</nav>`;
 }
