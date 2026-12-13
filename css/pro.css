@@ -7,7 +7,7 @@
 :root { --radio: 16px; --sombra: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .05); }
 :root[data-tema=confianza]:not([data-theme=dark]), :root:not([data-tema]) { --bg: #f3f5f9; }
 body { font-size: 15.5px; }
-.num, .stat-v, .amount, .mc strong, td, .cuenta .num, .pm-r .num { font-variant-numeric: tabular-nums; }
+.num, .stat-v, .amount, .mc strong, td, .cuadre .num, .pm-r .num { font-variant-numeric: tabular-nums; }
 .card { border-color: color-mix(in srgb, var(--borde) 75%, transparent); box-shadow: var(--sombra); }
 .card h2 { font-size: 1.06rem; }
 .btn { border-radius: 12px; font-weight: 700; }
@@ -76,3 +76,9 @@ body { font-size: 15.5px; }
 
 /* La hoja ya no necesita el menú flotante de antes */
 .flotante { display: none !important; }
+
+/* Campo de contraseña con botón para verla */
+.pw-caja { position: relative; display: block; }
+.pw-caja input { width: 100%; padding-right: 3rem; }
+.pw-ojo { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; border-radius: 10px; }
+.pw-ojo:hover, .pw-ojo[aria-pressed="true"] { color: var(--pri-t); background: var(--soft); }

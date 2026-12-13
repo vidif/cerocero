@@ -934,9 +934,9 @@ tr.g-hecho td.lead, tr.g-parcial td.lead, tr.g-conf td.lead, tr.g-pend td.lead {
 .mes-nav .btn { font-size: 1.4rem; min-width: 44px; }
 .mes-t { margin: 0; font-size: 1.25rem; }
 .mc-plan { background: var(--papel-2); border: 1px solid var(--borde); }
-.cuenta { border: 1px dashed var(--borde); border-radius: 12px; padding: 8px 12px; margin: 6px 0 4px; font-size: .9rem; }
-.cuenta > div { display: flex; justify-content: space-between; padding: 3px 0; }
-.cuenta-t { border-top: 1px solid var(--borde); margin-top: 4px; padding-top: 6px !important; font-weight: 700; }
+.cuadre { border: 1px dashed var(--borde); border-radius: 12px; padding: 8px 12px; margin: 6px 0 4px; font-size: .9rem; }
+.cuadre > div { display: flex; justify-content: space-between; padding: 3px 0; }
+.cuadre-t { border-top: 1px solid var(--borde); margin-top: 4px; padding-top: 6px !important; font-weight: 700; }
 .cm-det { margin-top: 10px; border-top: 1px solid var(--borde); padding-top: 8px; }
 .cm-det summary { font-weight: 700; cursor: pointer; padding: 6px 0; }
 .cm-lista { margin: 4px 0; }

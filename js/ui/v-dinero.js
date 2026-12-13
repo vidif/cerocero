@@ -146,11 +146,11 @@ function resumenMesGastos(m) {
       ${m.porConfirmar ? `<div class="mc mc-conf"><span>Por confirmar</span><strong>${money(m.porConfirmar)}</strong></div>` : ''}
     </div>
     <div class="mes-barra" aria-hidden="true"><span class="mb-ok" style="width:${pc(m.confirmado)}%"></span><span class="mb-conf" style="width:${pc(m.porConfirmar)}%"></span><span class="mb-pend" style="width:${pc(m.pendiente)}%"></span></div>
-    <div class="cuenta">
+    <div class="cuadre">
       <div><span>Ya gastado</span><span class="num">${money(m.confirmado)}</span></div>
       ${m.porConfirmar ? `<div><span>+ Por confirmar</span><span class="num">${money(m.porConfirmar)}</span></div>` : ''}
       <div><span>+ Falta</span><span class="num">${money(m.pendiente)}</span></div>
-      <div class="cuenta-t"><span>= Así cierra ${mes}</span><span class="num">${money(m.proyectado)}</span></div>
+      <div class="cuadre-t"><span>= Así cierra ${mes}</span><span class="num">${money(m.proyectado)}</span></div>
     </div>
     ${Math.abs(dif) < 100 ? `<p class="mes-ajuste ok">Cierra <strong>igual que tu plan</strong> (${money(m.planeado)}).</p>`
       : `<p class="mes-ajuste ${dif > 0 ? 'warn' : 'ok'}">Cierra <strong>${money(Math.abs(dif))} ${dif > 0 ? 'arriba' : 'abajo'}</strong> de tu plan (${money(m.planeado)}). Por esto:</p>

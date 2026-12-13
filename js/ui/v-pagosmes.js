@@ -74,11 +74,11 @@ views.pagosmes = () => {
         ${m.vencido ? `<div class="mc mc-conf"><span>Vencido</span><strong>${money(m.vencido)}</strong><small>sin confirmar</small></div>` : ''}
       </div>
       <div class="mes-barra" aria-hidden="true"><span class="mb-ok" style="width:${pc(m.pagado)}%"></span><span class="mb-conf" style="width:${pc(m.vencido)}%"></span><span class="mb-pend" style="width:${pc(m.pendiente)}%"></span></div>
-      <div class="cuenta">
+      <div class="cuadre">
         <div><span>Ya pagado</span><span class="num">${money(m.pagado)}</span></div>
         ${m.vencido ? `<div><span>+ Vencido sin confirmar</span><span class="num">${money(m.vencido)}</span></div>` : ''}
         <div><span>+ Falta pagar</span><span class="num">${money(m.pendiente)}</span></div>
-        <div class="cuenta-t"><span>= Total de ${mes}</span><span class="num">${money(m.pagado + m.vencido + m.pendiente)}</span></div>
+        <div class="cuadre-t"><span>= Total de ${mes}</span><span class="num">${money(m.pagado + m.vencido + m.pendiente)}</span></div>
         ${difPagos ? `<div class="small muted"><span>Lo programado era ${money(m.programado)}; ${difPagos > 0 ? `pagaste ${money(difPagos)} más (recargos o ajustes)` : `pagaste ${money(-difPagos)} menos`}.</span></div>` : ''}
       </div>
       ${m.extras.length ? `<p class="small">Además abonaste <strong>${money(m.extra)}</strong> extra este mes.</p>` : ''}
@@ -106,11 +106,11 @@ views.pagosmes = () => {
 
     <section class="card">
       <div class="card-h"><h2>Cómo va tu deuda</h2></div>
-      <div class="cuenta">
+      <div class="cuadre">
         <div><span>Debías al empezar ${mes}</span><span class="num">${money(m.quedaInicio)}</span></div>
         <div><span>− Ya pagado en ${mes}</span><span class="num ok-t">${money(m.pagado)}</span></div>
         ${m.pendiente ? `<div><span>− Lo que falta pagar en ${mes}</span><span class="num">${money(m.pendiente)}</span></div>` : ''}
-        <div class="cuenta-t"><span>= Te quedará al cerrar ${mes}</span><span class="num">${money(m.quedaFinal)}</span></div>
+        <div class="cuadre-t"><span>= Te quedará al cerrar ${mes}</span><span class="num">${money(m.quedaFinal)}</span></div>
       </div>
       <p class="small muted">Pagado en total desde que empezaste en CERO hasta ${mes}: <strong>${money(m.acumulado)}</strong>.</p>
       <p class="tiny">Se cuentan los pagos programados de tus deudas (no incluye préstamos que solo estás simulando).</p>

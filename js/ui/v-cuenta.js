@@ -136,7 +136,7 @@ export function pantallaCuenta() {
         <div class="field" data-field="usuario"><label for="c_usuario">Usuario</label><input id="c_usuario" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="por ejemplo, laurasolis"><small class="help">Minúsculas, números, punto o guion. Sin espacios.</small><p class="ferr" hidden></p></div>
         <div class="field" data-field="correo"><label for="c_correo">Correo</label><input id="c_correo" name="correo" type="email" autocomplete="email" required><p class="ferr" hidden></p></div>
         <div class="field" data-field="clave"><label for="c_clave">Contraseña</label><input id="c_clave" name="clave" type="password" autocomplete="new-password" minlength="8" required><small class="help">Mínimo 8 caracteres.</small><p class="ferr" hidden></p></div>
-        <div class="field" data-field="aviso"><label class="check"><input type="checkbox" name="aviso"> Acepto el <button type="button" class="link" data-act="ver-aviso">aviso de privacidad</button>: mis datos se guardan en línea y el administrador de CERO puede consultarlos para darme apoyo.</label><p class="ferr" hidden></p></div>
+        <div class="field" data-field="aviso"><label class="check"><input type="checkbox" name="aviso"> <span>Acepto el <button type="button" class="link" data-act="ver-aviso">aviso de privacidad</button>: mis datos se guardan en línea y el administrador de CERO puede consultarlos para darme apoyo.</span></label><p class="ferr" hidden></p></div>
         <p class="error" id="cuenta-err" hidden></p>
         <button class="btn primary block" type="submit">Crear mi cuenta</button>
       </form>` : `
