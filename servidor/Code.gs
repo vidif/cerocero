@@ -45,6 +45,24 @@ function instalar() {
 
 /* ------------------------------- Entrada ------------------------------- */
 
+/* ------------------- Recuperación de la cuenta de administrador -------------------
+ * Si el administrador olvida su contraseña: abre Apps Script, elige «recuperarAdmin» arriba,
+ * toca «Ejecutar» y copia la contraseña temporal que aparece en el «Registro de ejecución».
+ * Solo puede hacerlo quien es dueño de la hoja; no se puede llamar desde internet.
+ */
+function recuperarAdmin() {
+  const temporal = 'cero-' + Utilities.getUuid().slice(0, 8);
+  const sal = Utilities.getUuid();
+  if (!actualizarCampo('Usuarios', 'usuario', ADMIN, { sal, huella: huella(sal, temporal), estado: 'activo' })) {
+    throw new Error('No existe la cuenta ' + ADMIN + '. Créala desde la plataforma con «Crear cuenta».');
+  }
+  borrarFilas('Sesiones', (s) => s.usuario === ADMIN);
+  CacheService.getScriptCache().remove('fallos:' + ADMIN);
+  bitacora(ADMIN, 'recuperacion_admin', 'desde Apps Script');
+  Logger.log('Tu usuario: ' + ADMIN + '  ·  Contraseña temporal: ' + temporal + '  ·  Entra y cámbiala en Perfil.');
+  return temporal;
+}
+
 function doGet() {
   return json({ ok: true, servicio: 'CERO', version: 1 });
 }

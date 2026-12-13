@@ -145,7 +145,7 @@ export function pantallaCuenta() {
         <div class="field" data-field="clave"><label for="e_clave">Contraseña</label><input id="e_clave" name="clave" type="password" autocomplete="current-password" required><p class="ferr" hidden></p></div>
         <p class="error" id="cuenta-err" hidden></p>
         <button class="btn primary block" type="submit">Entrar</button>
-        <p class="tiny">¿Olvidaste tu contraseña? Pídele al administrador una contraseña temporal.</p>
+        <p class="tiny">¿Olvidaste tu contraseña? Escríbele al administrador de CERO: te da una contraseña temporal para entrar y luego la cambias en Perfil. Tus datos no se pierden.</p>
       </form>`}
     </div>
     <p class="center"><button class="link" data-act="cuenta-demo">Solo quiero ver un ejemplo, sin cuenta</button></p>

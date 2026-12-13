@@ -78,3 +78,13 @@ test('bloqueo tras 5 intentos fallidos y cambio de contraseña', () => {
   assert.equal(api({ accion: 'salir', token }).ok, true);
   assert.equal(api({ accion: 'yo', token }).ok, false);
 });
+
+test('recuperarAdmin da una contraseña temporal al administrador (solo desde Apps Script)', () => {
+  const { llamar, ctx } = crearServidor();
+  ctx.Logger = { log() {} };
+  llamar({ accion: 'registrar', usuario: 'cesarsalazar', correo: 'c@x.com', clave: 'olvidada123', aceptoPrivacidad: true });
+  const temporal = ctx.recuperarAdmin();
+  assert.equal(llamar({ accion: 'entrar', usuario: 'cesarsalazar', clave: 'olvidada123' }).ok, false);
+  assert.equal(llamar({ accion: 'entrar', usuario: 'cesarsalazar', clave: temporal }).ok, true);
+  assert.equal(llamar({ accion: 'recuperarAdmin' }).ok, false, 'no se puede llamar desde internet');
+});
