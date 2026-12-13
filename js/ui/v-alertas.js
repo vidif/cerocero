@@ -215,7 +215,7 @@ function bloqueCorreo(cfg) {
     <div class="row-between"><p class="small"><strong>${icon('mail', 15)} Avisarme por correo</strong></p>
       <button type="button" class="switch ${cfg.correo ? 'on' : ''}" role="switch" aria-checked="${cfg.correo}" data-act="aviso-correo" aria-label="Avisarme por correo"><span></span></button></div>
     <p class="tiny">${cfg.correo
-      ? `Activado. A las 8:00 am te llega un correo${state.cuenta.correo ? ` a <strong>${esc(state.cuenta.correo)}</strong>` : ' a tu correo registrado'} cuando tengas un pago hoy, uno vencido o uno en los próximos ${cfg.anticipacion} ${cfg.anticipacion === 1 ? 'día' : 'días'}. Los lunes, además, el resumen de la semana.`
+      ? `Activado. A las 8:00 am te llega un correo${state.cuenta.correo ? ` a <strong>${esc(state.cuenta.correo)}</strong>` : ' a tu correo registrado'} cuando tengas un pago hoy, uno vencido o uno en los próximos ${cfg.anticipacion} ${cfg.anticipacion === 1 ? 'día' : 'días'}. Los lunes, además, el resumen de la semana. <button type="button" class="link" data-act="cambiar-correo">Cambiar correo</button>`
       : 'Te llega un correo a las 8:00 am solo los días que tengas algo que pagar, y los lunes el resumen de la semana.'}</p>
   </div>`;
 }

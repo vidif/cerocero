@@ -136,7 +136,7 @@ function doPost(e) {
   let p = {};
   try { p = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json({ ok: false, error: 'Solicitud no válida.' }); }
   const acciones = {
-    registrar, entrar, salir, yo, cargar, guardar, cambiarClave,
+    registrar, entrar, salir, yo, cargar, guardar, cambiarClave, cambiarCorreo,
     'admin.usuarios': adminUsuarios, 'admin.datos': adminDatos, 'admin.estado': adminEstado,
     'admin.clave': adminClave, 'admin.eliminar': adminEliminar, 'admin.bitacora': adminBitacora,
   };
@@ -212,6 +212,18 @@ function cambiarClave(p) {
   actualizarCampo('Usuarios', 'usuario', u.usuario, { sal, huella: huella(sal, String(p.nueva)) });
   bitacora(u.usuario, 'cambio_clave', '');
   return { ok: true };
+}
+
+function cambiarCorreo(p) {
+  const u = sesion(p.token);
+  if (huella(u.sal, String(p.clave || '')) !== u.huella) falla('Tu contraseña no coincide.');
+  const correo = String(p.correo || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) falla('Escribe un correo válido.');
+  if (correo === u.correo) return { ok: true, correo };
+  if (leer('Usuarios').some((x) => x.correo === correo && x.usuario !== u.usuario)) falla('Ya hay otra cuenta con ese correo.');
+  actualizarCampo('Usuarios', 'usuario', u.usuario, { correo });
+  bitacora(u.usuario, 'cambio_correo', '');
+  return { ok: true, correo };
 }
 
 /* -------------------------------- Datos -------------------------------- */
@@ -321,7 +333,7 @@ function nuevaSesion(usuario) {
   borrarFilas('Sesiones', (s) => s.expira < ahora);
   hoja('Sesiones').appendRow([huellaToken(token), usuario, expira, ahora]);
   const u = leer('Usuarios').find((x) => x.usuario === usuario);
-  return { token, usuario, nombre: u.nombre, rol: u.rol, expira };
+  return { token, usuario, nombre: u.nombre, correo: u.correo, rol: u.rol, expira };
 }
 
 function sesion(token) {

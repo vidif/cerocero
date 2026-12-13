@@ -107,3 +107,16 @@ test('enviarAvisos manda correo solo a quien lo activó y con pagos cercanos', (
   assert.doesNotMatch(correos[0].htmlBody, /Lejos/);
   assert.equal(ctx.enviarAvisos('2026-12-25').length, 0, 'sin pagos cercanos no manda nada');
 });
+
+test('cambiarCorreo pide la contraseña, valida y evita correos repetidos', () => {
+  const api = nuevo();
+  const a = api({ accion: 'registrar', usuario: 'laura', correo: 'l@x.com', clave: 'secreta123', aceptoPrivacidad: true });
+  api({ accion: 'registrar', usuario: 'pepe', correo: 'p@x.com', clave: 'secreta123', aceptoPrivacidad: true });
+  assert.equal(api({ accion: 'cambiarCorreo', token: a.token, correo: 'nuevo@x.com', clave: 'mala' }).ok, false);
+  assert.equal(api({ accion: 'cambiarCorreo', token: a.token, correo: 'no-es-correo', clave: 'secreta123' }).ok, false);
+  assert.equal(api({ accion: 'cambiarCorreo', token: a.token, correo: 'P@x.com', clave: 'secreta123' }).ok, false, 'correo de otra cuenta');
+  const r = api({ accion: 'cambiarCorreo', token: a.token, correo: ' Nuevo@X.com ', clave: 'secreta123' });
+  assert.equal(r.ok, true); assert.equal(r.correo, 'nuevo@x.com');
+  assert.equal(api({ accion: 'yo', token: a.token }).correo, 'nuevo@x.com');
+  assert.equal(api({ accion: 'entrar', usuario: 'nuevo@x.com', clave: 'secreta123' }).ok, true, 'entra con el correo nuevo');
+});

@@ -234,10 +234,12 @@ export function tarjetaCuenta() {
   if (!c) return `<section class="card"><div class="card-h"><h2>Tu cuenta</h2></div><p class="small">Crea una cuenta para ver tus datos desde cualquier dispositivo.</p><button class="btn primary" data-act="ir-cuenta">Entrar o crear cuenta</button></section>`;
   return `<section class="card cuenta-card"><div class="card-h"><h2>Tu cuenta</h2>${c.rol === 'admin' ? pill('Administrador', 'ok') : ''}</div>
     <p><strong>${esc(c.usuario)}</strong>${c.nombre ? ` · ${esc(c.nombre)}` : ''}</p>
+    <p class="small">${icon('mail', 15)} Tu correo: <strong>${c.correo ? esc(c.correo) : (asegurarCorreo(), '…')}</strong> <span class="muted">· ahí te llegan los avisos</span></p>
     <p class="small"><span id="nube-estado-perfil">${esc({ ok: 'Tus datos están guardados en tu cuenta.', guardando: 'Guardando en tu cuenta…', pendiente: 'Sin conexión: tus cambios están en este teléfono y se subirán solos.', error: 'No se pudo guardar en tu cuenta. Revisa tu internet.', conflicto: 'Hay cambios desde otro dispositivo.' }[nube.estadoActual()])}</span></p>
     <div class="row-wrap">
       <button class="btn" data-act="sincronizar">Actualizar desde mi cuenta</button>
       <button class="btn" data-act="cambiar-clave">Cambiar contraseña</button>
+      <button class="btn" data-act="cambiar-correo">Cambiar correo</button>
       ${c.rol === 'admin' ? '<a class="btn" href="#admin">Panel de administración</a>' : ''}
       <button class="btn ghost" data-act="salir">Cerrar sesión</button>
     </div></section>`;
@@ -277,6 +279,42 @@ actions['cambiar-clave'] = () => openDialog('Cambiar contraseña', `
     await notify(j.ok ? 'Listo: tu contraseña cambió.' : j.error);
   }, 0);
 }, { submitLabel: 'Cambiar' });
+
+/** Las sesiones viejas no traen el correo: se pide una vez y se guarda con la sesión. */
+let pidiendoCorreo = false;
+function asegurarCorreo() {
+  if (pidiendoCorreo || !state.cuenta) return;
+  pidiendoCorreo = true;
+  setTimeout(async () => {
+    const j = await nube.api('yo');
+    if (j.ok && state.cuenta) {
+      state.cuenta = { ...state.cuenta, correo: j.correo || '' };
+      const s = nube.sesion(); if (s) nube.setSesion({ ...s, correo: j.correo || '' });
+      ui.render();
+    }
+    pidiendoCorreo = false;
+  }, 0);
+}
+
+actions['cambiar-correo'] = () => openDialog('Cambiar correo', `
+  <p class="small">A este correo te llegan los avisos de pagos. También puedes usarlo para entrar en lugar de tu usuario.</p>
+  <div class="field" data-field="correo"><label for="f_cor">Correo nuevo</label><input id="f_cor" name="correo" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" value="${esc(state.cuenta?.correo || '')}" required><p class="ferr" hidden></p></div>
+  <div class="field" data-field="clave"><label for="f_cc">Tu contraseña</label><input id="f_cc" name="clave" type="password" data-ojo="no" autocomplete="current-password" required><small class="help">Para confirmar que eres tú.</small><p class="ferr" hidden></p></div>`,
+(fd, errs) => {
+  const correo = String(fd.get('correo') || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { errs.correo = 'Escribe un correo válido, por ejemplo nombre@gmail.com.'; return false; }
+  const clave = String(fd.get('clave') || '');
+  if (!clave) { errs.clave = 'Escribe tu contraseña.'; return false; }
+  setTimeout(async () => {
+    const j = await nube.api('cambiarCorreo', { correo, clave });
+    if (j.ok) {
+      state.cuenta = { ...state.cuenta, correo: j.correo };
+      const s = nube.sesion(); if (s) nube.setSesion({ ...s, correo: j.correo });
+      ui.render();
+    }
+    await notify(j.ok ? `Listo: tus avisos ahora llegan a ${j.correo}.` : j.error === 'Acción desconocida.' ? 'Esta opción se activa cuando el administrador actualice el servidor de CERO. Intenta más tarde.' : j.error);
+  }, 0);
+}, { submitLabel: 'Guardar correo' });
 
 /* --------------------------- Panel de administración --------------------------- */
 
