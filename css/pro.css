@@ -82,3 +82,12 @@ body { font-size: 15.5px; }
 .pw-caja input { width: 100%; padding-right: 3rem; }
 .pw-ojo { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; border-radius: 10px; }
 .pw-ojo:hover, .pw-ojo[aria-pressed="true"] { color: var(--pri-t); background: var(--soft); }
+
+/* Avisos por correo */
+.aviso-correo { border: 1px solid var(--borde); border-radius: 12px; padding: .6rem .8rem; margin: .6rem 0; }
+.aviso-correo.on { border-color: color-mix(in srgb, var(--pos) 50%, var(--borde)); background: var(--pos-claro); }
+.aviso-correo p { margin: .15rem 0; }
+.switch { appearance: none; border: 0; width: 46px; height: 28px; border-radius: 99px; background: var(--borde); position: relative; cursor: pointer; flex: 0 0 auto; transition: background .15s; padding: 0; }
+.switch span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .15s; }
+.switch.on { background: var(--pos); }
+.switch.on span { transform: translateX(18px); }

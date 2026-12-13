@@ -88,3 +88,22 @@ test('recuperarAdmin da una contraseña temporal al administrador (solo desde Ap
   assert.equal(llamar({ accion: 'entrar', usuario: 'cesarsalazar', clave: temporal }).ok, true);
   assert.equal(llamar({ accion: 'recuperarAdmin' }).ok, false, 'no se puede llamar desde internet');
 });
+
+test('enviarAvisos manda correo solo a quien lo activó y con pagos cercanos', () => {
+  const { llamar, ctx } = crearServidor();
+  const correos = [];
+  ctx.Logger = { log() {} };
+  ctx.MailApp = { sendEmail: (o) => correos.push(o) };
+  const a = llamar({ accion: 'registrar', usuario: 'laura', correo: 'l@x.com', nombre: 'Laura Solís', clave: 'secreta123', aceptoPrivacidad: true });
+  const b = llamar({ accion: 'registrar', usuario: 'pepe', correo: 'p@x.com', clave: 'secreta123', aceptoPrivacidad: true });
+  llamar({ accion: 'guardar', token: a.token, datos: { x: 1 }, resumen: { aviso: { correo: true, anticipacion: 3, proximos: [['2026-12-14', 'Coppel', 95000], ['2026-12-16', 'Tarjeta Oro', 180000], ['2027-01-20', 'Lejos', 1000]] } } });
+  llamar({ accion: 'guardar', token: b.token, datos: { x: 1 }, resumen: { aviso: { correo: false, proximos: [['2026-12-14', 'X', 100]] } } });
+  const env = ctx.enviarAvisos('2026-12-14'); // lunes
+  assert.deepEqual([...env], ['laura']);
+  assert.equal(correos.length, 1);
+  assert.equal(correos[0].to, 'l@x.com');
+  assert.match(correos[0].subject, /Hoy pagas Coppel \$950/);
+  assert.match(correos[0].htmlBody, /Tarjeta Oro/);
+  assert.doesNotMatch(correos[0].htmlBody, /Lejos/);
+  assert.equal(ctx.enviarAvisos('2026-12-25').length, 0, 'sin pagos cercanos no manda nada');
+});

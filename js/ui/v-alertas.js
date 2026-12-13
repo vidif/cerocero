@@ -9,7 +9,7 @@ import { listaPorConfirmar } from './v-confirmar.js';
 
 export function avisosCfg() {
   const a = state.data?.perfil?.avisos || {};
-  return { anticipacion: Number.isInteger(a.anticipacion) ? a.anticipacion : 3, navegador: !!a.navegador, contactos: Array.isArray(a.contactos) ? a.contactos : [] };
+  return { anticipacion: Number.isInteger(a.anticipacion) ? a.anticipacion : 3, navegador: !!a.navegador, correo: !!a.correo, contactos: Array.isArray(a.contactos) ? a.contactos : [] };
 }
 
 /** Alertas vigentes (se calculan sobre tus datos reales, sin préstamos simulados). */
@@ -95,6 +95,7 @@ views.alertas = () => {
     <div class="grid-2">
       <section class="card"><div class="card-h"><h2>${icon('alert', 18)} Cómo te avisamos</h2></div>
         <div class="lever"><span>Avisarme con</span>${seg('anticipacion', String(cfg.anticipacion), [['1', '1 día'], ['3', '3 días'], ['5', '5 días'], ['7', '7 días']])}</div>
+        ${bloqueCorreo(cfg)}
         <ul class="plain small">
           <li>${icon('check', 14)} Aviso en todas las pantallas cuando un pago vence hoy o ya venció.</li>
           <li>${icon('check', 14)} Campana arriba con el número de pagos urgentes.</li>
@@ -206,6 +207,23 @@ function guardarCfg(cambios) {
 }
 
 actions['set-anticipacion'] = (b) => keepScroll(() => guardarCfg({ anticipacion: Number(b.dataset.v) }));
+
+/** Avisos por correo: el servidor manda un correo a las 8:00 am cuando hay pagos de hoy, vencidos o cercanos. */
+function bloqueCorreo(cfg) {
+  if (state.modo !== 'real' || !state.cuenta) return `<div class="aviso-correo"><p class="small"><strong>${icon('mail', 15)} Avisos por correo</strong>: entra con tu cuenta para recibir tus pagos en tu correo.</p></div>`;
+  return `<div class="aviso-correo ${cfg.correo ? 'on' : ''}">
+    <div class="row-between"><p class="small"><strong>${icon('mail', 15)} Avisarme por correo</strong></p>
+      <button type="button" class="switch ${cfg.correo ? 'on' : ''}" role="switch" aria-checked="${cfg.correo}" data-act="aviso-correo" aria-label="Avisarme por correo"><span></span></button></div>
+    <p class="tiny">${cfg.correo
+      ? `Activado. A las 8:00 am te llega un correo${state.cuenta.correo ? ` a <strong>${esc(state.cuenta.correo)}</strong>` : ' a tu correo registrado'} cuando tengas un pago hoy, uno vencido o uno en los próximos ${cfg.anticipacion} ${cfg.anticipacion === 1 ? 'día' : 'días'}. Los lunes, además, el resumen de la semana.`
+      : 'Te llega un correo a las 8:00 am solo los días que tengas algo que pagar, y los lunes el resumen de la semana.'}</p>
+  </div>`;
+}
+actions['aviso-correo'] = () => {
+  const cfg = avisosCfg();
+  state.data.perfil.avisos = { ...(state.data.perfil.avisos || {}), correo: !cfg.correo };
+  commit('aviso_correo', { mensaje: !cfg.correo ? 'Listo: te avisaremos por correo.' : 'Avisos por correo apagados.' });
+};
 
 actions['descargar-ics'] = async () => {
   const fin = E.addMonthsClamped(state.hoy, 12);

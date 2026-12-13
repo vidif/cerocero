@@ -39,7 +39,27 @@ export function resumenDe(data, hoy) {
     fechaLibre: p?.ok && p.cero.estado === 'viable' ? p.cero.fecha : null,
     faltante: p?.ok ? p.faltanteMaximo : null,
     calculado: hoy,
+    aviso: avisoCorreoDe(data, hoy, pag),
   };
+}
+
+/** Lo que el servidor necesita para mandar avisos por correo: pagos sin pagar de los últimos 7 días y los próximos 60. */
+export function avisoCorreoDe(data, hoy, pag = E.paidKeys(data)) {
+  const a = data.perfil?.avisos || {};
+  if (!a.correo) return { correo: false };
+  const desde = E.addDays(hoy, -7), hasta = E.addDays(hoy, 60);
+  const xs = [];
+  for (const d of (data.deudas || []).filter((x) => !x.archivado && !x.simulado)) {
+    for (const c of E.debtInstallments(d, desde, hasta)) {
+      if (pag.has(`${d.id}|${c.fecha}`)) continue;
+      if (data.perfil?.fechaInicial && c.fecha < data.perfil.fechaInicial) continue;
+      xs.push([c.fecha, String(d.alias || 'Pago').slice(0, 22), c.monto]);
+    }
+  }
+  xs.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+  const proximos = [];
+  for (const x of xs) { if (JSON.stringify(proximos).length > 2400) break; proximos.push(x); }
+  return { correo: true, anticipacion: Number.isInteger(a.anticipacion) ? a.anticipacion : 3, proximos };
 }
 
 /* --------------------------- Conexión inicial --------------------------- */

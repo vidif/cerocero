@@ -45,6 +45,71 @@ function instalar() {
 
 /* ------------------------------- Entrada ------------------------------- */
 
+/* --------------------------- Avisos por correo ---------------------------
+ * Cada mañana revisa los próximos pagos que cada usuario guardó (en su resumen) y, si tiene
+ * algo que pagar hoy, vencido o dentro de sus días de anticipación, le manda un correo.
+ * Los lunes manda además el resumen de la semana. Solo a quien activó «Avisarme por correo».
+ * Para activarlo: en Apps Script elige «instalarAvisos» y toca ▶ Ejecutar (una sola vez).
+ */
+const ZONA = 'America/Mazatlan';
+const SITIO = 'https://cerocero.netlify.app';
+
+function instalarAvisos() {
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'enviarAvisos').forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('enviarAvisos').timeBased().atHour(8).everyDays(1).inTimezone(ZONA).create();
+  Logger.log('Listo: los avisos por correo salen todos los días a las 8:00 am (hora de Culiacán).');
+}
+
+function enviarAvisos(hoyForzado) {
+  const hoy = hoyForzado || Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd');
+  const lunes = new Date(hoy + 'T12:00:00Z').getUTCDay() === 1;
+  const usuarios = leer('Usuarios');
+  const enviados = [];
+  leer('Datos').forEach((d) => {
+    const r = parse(d.resumen, {});
+    const av = r.aviso;
+    if (!av || !av.correo || !Array.isArray(av.proximos)) return;
+    const u = usuarios.find((x) => x.usuario === d.usuario);
+    if (!u || u.estado !== 'activo' || !u.correo) return;
+    const ant = Math.min(Math.max(Number(av.anticipacion) || 3, 0), 14);
+    const limite = sumarDias(hoy, ant), semana = sumarDias(hoy, 6), hace7 = sumarDias(hoy, -7);
+    const pagos = av.proximos.map((x) => ({ fecha: String(x[0]), concepto: String(x[1] || ''), monto: Number(x[2]) || 0 }))
+      .filter((x) => x.fecha >= hace7);
+    const vencidos = pagos.filter((x) => x.fecha < hoy);
+    const deHoy = pagos.filter((x) => x.fecha === hoy);
+    const pronto = pagos.filter((x) => x.fecha > hoy && x.fecha <= limite);
+    const deSemana = lunes ? pagos.filter((x) => x.fecha >= hoy && x.fecha <= semana) : [];
+    if (!vencidos.length && !deHoy.length && !pronto.length && !deSemana.length) return;
+    const asunto = deHoy.length
+      ? `CERO · Hoy pagas ${deHoy.length === 1 ? deHoy[0].concepto + ' ' + pesos(deHoy[0].monto) : deHoy.length + ' pagos: ' + pesos(suma(deHoy))}`
+      : vencidos.length ? `CERO · Tienes ${vencidos.length} ${vencidos.length === 1 ? 'pago' : 'pagos'} sin confirmar`
+      : lunes && deSemana.length ? `CERO · Esta semana pagas ${pesos(suma(deSemana))}`
+      : `CERO · Se acerca: ${pronto[0].concepto} el ${fechaCorta(pronto[0].fecha)}`;
+    const bloque = (titulo, xs, color) => xs.length ? `<h3 style="margin:18px 0 6px;font-size:15px;color:${color}">${titulo}</h3><table style="width:100%;border-collapse:collapse;font-size:14px">${xs.map((x) => `<tr><td style="padding:6px 0;border-bottom:1px solid #e5e9f0;color:#5b6475;width:70px">${fechaCorta(x.fecha)}</td><td style="padding:6px 0;border-bottom:1px solid #e5e9f0">${esc(x.concepto)}</td><td style="padding:6px 0;border-bottom:1px solid #e5e9f0;text-align:right;font-weight:700">${pesos(x.monto)}</td></tr>`).join('')}<tr><td></td><td style="padding:6px 0;color:#5b6475">Total</td><td style="padding:6px 0;text-align:right;font-weight:800">${pesos(suma(xs))}</td></tr></table>` : '';
+    const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:auto;color:#14213d">
+      <p style="font-size:20px;font-weight:800;letter-spacing:3px;color:#123a6b;margin:0">CERO</p>
+      <p style="color:#0f8a6c;margin:2px 0 16px">Tu libertad tiene una fecha.</p>
+      <p>Hola${u.nombre ? ' ' + esc(String(u.nombre).split(' ')[0]) : ''}, esto es lo que tienes que pagar:</p>
+      ${bloque('Se te pasaron (confirma si ya pagaste)', vencidos, '#b4530b')}
+      ${bloque('Hoy', deHoy, '#123a6b')}
+      ${bloque(`Próximos ${ant} días`, pronto, '#123a6b')}
+      ${lunes ? bloque('Tu semana', deSemana, '#123a6b') : ''}
+      <p style="margin:22px 0"><a href="${SITIO}" style="background:#123a6b;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">Abrir CERO y marcar pagos</a></p>
+      <p style="font-size:12px;color:#7a8394">Recibes este correo porque activaste «Avisarme por correo» en CERO (Pagos → Próximos pagos). Ahí mismo lo puedes apagar.</p></div>`;
+    MailApp.sendEmail({ to: u.correo, subject: asunto, htmlBody: html, name: 'CERO' });
+    bitacora(u.usuario, 'aviso_correo', asunto);
+    enviados.push(u.usuario);
+  });
+  Logger.log('Avisos enviados: ' + enviados.length);
+  return enviados;
+}
+
+function sumarDias(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function suma(xs) { return xs.reduce((a, x) => a + x.monto, 0); }
+function pesos(c) { return '$' + Math.round(c / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function fechaCorta(iso) { const m = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']; return Number(iso.slice(8)) + ' ' + m[Number(iso.slice(5, 7)) - 1]; }
+function esc(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+
 /* ------------------- Recuperación de la cuenta de administrador -------------------
  * Si el administrador olvida su contraseña: abre Apps Script, elige «recuperarAdmin» arriba,
  * toca «Ejecutar» y copia la contraseña temporal que aparece en el «Registro de ejecución».
