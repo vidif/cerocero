@@ -33,7 +33,7 @@ export const SECCIONES = [
   { id: 'inicio', icono: 'home', nombre: 'Inicio', pregunta: '¿Cómo voy?', tabs: [['inicio', 'Resumen'], ['agenda', 'Mes a mes'], ['consulta', 'Consultar fecha'], ['informe', 'Cómo se calcula']] },
   { id: 'pagos', icono: 'bell', nombre: 'Pagos', pregunta: '¿Qué tengo que pagar y cuándo?', tabs: [['alertas', 'Próximos pagos'], ['pagosmes', 'Mes a mes'], ['calendario', 'Calendario']] },
   { id: 'dinero', icono: 'wallet', nombre: 'Mi dinero', pregunta: '¿Cuánto gano, gasto y debo?', tabs: [['deudas', 'Deudas'], ['ingresos', 'Ingresos'], ['vida', 'Gastos'], ['diario', 'Del día'], ['planreal', 'Plan vs real']] },
-  { id: 'planes', icono: 'target', nombre: 'Mis planes', pregunta: '¿Qué quiero lograr?', tabs: [['metas', 'Metas'], ['simular', '¿Y si gano más?'], ['prestamos', 'Préstamos'], ['misiones', 'Retos']] },
+  { id: 'planes', icono: 'target', nombre: 'Mis planes', pregunta: '¿Qué quiero lograr?', tabs: [['metas', 'Metas'], ['simular', '¿Y si gano más?'], ['prestamos', 'Préstamos'], ['misiones', 'Logros']] },
   { id: 'perfil', icono: 'user', nombre: 'Perfil', pregunta: 'Tus datos y ajustes', tabs: [['perfil', 'Perfil']] },
 ];
 export const seccionDe = (ruta) => SECCIONES.find((s) => s.tabs.some(([r]) => r === ruta)) || SECCIONES[0];
@@ -126,7 +126,23 @@ export function commit(accion, detalle = {}) {
   const despues = resumen();
   state.cambio = describeChange(antes, despues);
   if (detalle.mensaje && state.cambio) state.cambio = { texto: `${detalle.mensaje}. ${state.cambio.texto}` };
+  const nuevos = logrosNuevos();
+  if (nuevos.length && state.cambio) state.cambio = { texto: `🏆 Nuevo reconocimiento: ${nuevos.map((x) => x.titulo).join(', ')}. ${state.cambio.texto}`, logro: true };
   ui.render();
+}
+
+/** Reconocimientos recién ganados (se recuerdan por usuario en este teléfono para avisar una sola vez). */
+export function logrosNuevos() {
+  if (!state.data || state.modo !== 'real') return [];
+  let lista;
+  try { lista = E.reconocimientos(state.data, state.hoy).filter((x) => x.ganado); } catch { return []; }
+  const k = `cero.logros.${state.cuenta?.usuario || 'local'}`;
+  let vistos = null;
+  try { vistos = JSON.parse(localStorage.getItem(k) || 'null'); } catch { vistos = null; }
+  const claves = lista.map((x) => x.clave);
+  try { localStorage.setItem(k, JSON.stringify(claves)); } catch { /* sin almacenamiento */ }
+  if (!Array.isArray(vistos)) return []; // primera vez: se guardan sin avisar
+  return lista.filter((x) => !vistos.includes(x.clave));
 }
 
 function describeChange(a, b) {

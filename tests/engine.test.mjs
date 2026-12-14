@@ -689,3 +689,29 @@ test('simularIngresoExtra: compara sin y con extra sin tocar los datos', async (
   assert.equal(una.despues.cero.estado, 'viable');
   assert.equal(E2.simularIngresoExtra(d, { monto: 0, freq: 'mensual', inicio: '2026-12-20' }, { hoy: '2026-12-13' }).ok, false);
 });
+
+test('reconocimientos: puntual, meses sin recargos, racha, liquidada, consciente y CERO', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.perfil.fechaInicial = '2026-10-01'; d.perfil.saldoInicial = 1000000;
+  d.deudas.push({ id: 'd1', alias: 'Coppel', calendario: 'recurrente', cuota: 50000, rec: { freq: 'mensual', inicio: '2026-10-10', veces: 3 } });
+  const pago = (f, pagado, extra = {}) => ({ id: 'p' + f, tipo: 'pago_deuda', debtId: 'd1', fechaProgramada: f, fecha: pagado, monto: 50000, ...extra });
+  d.transacciones.push(pago('2026-10-10', '2026-10-08'), pago('2026-11-10', '2026-11-10'), pago('2026-12-10', '2026-12-10'));
+  for (let i = 1; i <= 7; i++) d.transacciones.push({ id: 'g' + i, tipo: 'gasto_dia', fecha: `2026-12-0${i}`, monto: 5000, categoria: 'comida' });
+  const r = E2.reconocimientos(d, '2026-12-15');
+  const de = (id) => r.find((x) => x.id === id);
+  assert.equal(de('primer_pago').ganado, true);
+  assert.equal(de('puntual').ganado, false); assert.equal(de('puntual').valor, 3);
+  assert.equal(de('antes').ganado, true);
+  assert.equal(de('sin_recargos').valor, 2, 'octubre y noviembre cerrados sin recargos');
+  assert.equal(de('racha').valor, 2); assert.equal(de('racha').ganado, true);
+  assert.equal(de('liquidada').titulo, '¡Adiós Coppel!');
+  assert.equal(de('consciente').ganado, true);
+  assert.equal(de('cero').ganado, true);
+  // Un pago tarde rompe el mes y la racha
+  d.transacciones[1].fecha = '2026-11-12';
+  const r2 = E2.reconocimientos(d, '2026-12-15');
+  assert.equal(r2.find((x) => x.id === 'sin_recargos').valor, 1);
+  assert.equal(r2.find((x) => x.id === 'racha').valor, 0);
+});

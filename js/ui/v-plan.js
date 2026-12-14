@@ -237,13 +237,10 @@ views.misiones = () => {
   const activas = d.misiones.filter((m) => ['aceptada', 'en_progreso', 'reprogramada'].includes(m.estado));
   const cerradas = d.misiones.filter((m) => ['completada', 'cancelada'].includes(m.estado));
   const pr = p && p.ok ? E.proposePreventionMission(planData(), p) : null;
-  const logros = [];
-  if (d.misiones.some((m) => m.estado !== 'cancelada')) logros.push('Primer reto aceptado');
-  if (d.misiones.some((m) => m.estado === 'completada')) logros.push('Primer reto cumplido con dinero real');
-  if (d.deudas.some((x) => x.archivado && x.liquidada)) logros.push('Primera deuda liquidada');
-  if ((d.transacciones || []).some((t) => t.tipo === 'pago_deuda')) logros.push('Primer pago registrado');
+  const logros = E.reconocimientos(d, state.hoy);
+  const ganados = logros.filter((x) => x.ganado), pendientes = logros.filter((x) => !x.ganado);
   return `
-    ${pageHead({ crumb: 'Mis planes', title: 'Retos para juntar dinero', sub: 'Cuando vaya a faltarte dinero, CERO te propone cuánto juntar y para cuándo. Tú decides si lo aceptas.' })}
+    ${pageHead({ crumb: 'Mis planes', title: 'Logros y retos', sub: 'Tus reconocimientos por pagar a tiempo y llevar tu control. Si un mes te va a faltar dinero, aquí te proponemos un reto para juntarlo.' })}
     ${tabsDe('misiones')}
     ${activas.map(missionCard).join('')}
     ${pr && !activas.some((m) => m.tipo === 'prevencion') ? `<article class="card mission proposal">
@@ -252,10 +249,23 @@ views.misiones = () => {
       <p class="small">${tx(pr.impacto)}</p>
       <p class="eyebrow">Alternativas (elige las que te sirvan)</p><ol class="steps">${pr.acciones.map((a) => `<li>${tx(a.texto)}</li>`).join('')}</ol>
       <p class="tiny">${esc(pr.nota)}</p><button class="btn primary" data-act="aceptar-mision">Acepto el reto</button></article>` : ''}
-    ${!pr && !activas.length ? `<div class="card ok-card"><p class="eyebrow">No te falta dinero en ningún mes</p><p>Por ahora no necesitas un reto. Los retos para adelantar tu fecha de libertad llegan en la versión 0.4.</p></div>` : ''}
-    ${logros.length ? `<section class="card"><div class="card-h"><h2>Reconocimientos</h2></div><div class="badges">${logros.map((x) => `<span class="badge">${icon('check', 16)} ${x}</span>`).join('')}</div></section>` : ''}
+    ${!pr && !activas.length ? `<div class="card ok-card"><p class="eyebrow">No te falta dinero en ningún mes</p><p>Por ahora no necesitas un reto. Sigue pagando en tus fechas: abajo van tus reconocimientos.</p></div>` : ''}
+    <section class="card logros"><div class="card-h"><h2>Tus reconocimientos</h2><span class="muted small">${ganados.length} de ${logros.length}</span></div>
+      ${ganados.length ? `<ul class="plain logros-lista">${ganados.map(logro).join('')}</ul>` : '<p class="small muted">Aún no tienes reconocimientos. El primero llega cuando marques un pago como pagado.</p>'}
+      ${pendientes.length ? `<p class="eyebrow logros-sig">Por ganar</p><ul class="plain logros-lista">${pendientes.map(logro).join('')}</ul>` : ''}
+    </section>
     ${cerradas.length ? `<details class="card"><summary>Historial (${cerradas.length})</summary><ul class="plain">${cerradas.map((m) => `<li class="row-between small"><span>${tx(m.titulo)}</span>${pill(m.estado, m.estado === 'completada' ? 'ok' : 'neutro')}</li>`).join('')}</ul></details>` : ''}`;
 };
+
+function logro(x) {
+  const pct = x.siguiente ? Math.min(100, Math.round((x.valor / x.siguiente) * 100)) : 100;
+  return `<li class="logro ${x.ganado ? 'ganado' : 'pendiente'} ${x.especial ? 'especial' : ''}">
+    <span class="logro-ic" aria-hidden="true">${x.icono}</span>
+    <div><strong>${esc(x.titulo)}${x.nivel ? ` <small class="pill ok">${x.nivel}</small>` : ''}</strong><small>${esc(x.detalle)}</small>
+      ${x.ganado && x.falta ? `<small class="muted">Siguiente: ${esc(x.falta)}</small>` : ''}
+      ${x.siguiente && (x.valor > 0 || x.ganado) ? `<span class="logro-barra"><span style="width:${pct}%"></span></span>` : ''}</div>
+  </li>`;
+}
 
 const findMis = (id) => state.data.misiones.find((x) => x.id === id);
 actions['aceptar-mision'] = () => {

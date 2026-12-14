@@ -1384,6 +1384,104 @@ export function withGoals(data, schedule) {
   return { ...data, extras: [...(data.extras || []), ...extras] };
 }
 
+/* ===================== Reconocimientos ===================== */
+
+/**
+ * Reconocimientos que el usuario gana solo con lo que hace: pagar en fecha, meses sin recargos,
+ * deudas liquidadas, registrar sus gastos del día, sumar ingresos extra y llegar a CERO.
+ * Cada uno trae si ya se ganó y, si tiene niveles, el avance al siguiente.
+ */
+export function reconocimientos(data, hoy) {
+  const ini = data.perfil?.fechaInicial || null;
+  const txs = data.transacciones || [];
+  const pagos = txs.filter((t) => t.tipo === 'pago_deuda' && t.debtId);
+  const pagoDe = new Map(pagos.filter((t) => t.fechaProgramada).map((t) => [`${t.debtId}|${t.fechaProgramada}`, t]));
+  const aTiempo = pagos.filter((t) => t.fechaProgramada && t.fecha && t.fecha <= t.fechaProgramada);
+  const antes = aTiempo.filter((t) => t.fecha < t.fechaProgramada);
+  const deudas = (data.deudas || []).filter((d) => !d.simulado);
+  const lista = [];
+  const niveles = (id, icono, titulo, valor, metas, textoNivel, textoFalta) => {
+    const logrado = metas.filter((m) => valor >= m);
+    const sig = metas.find((m) => valor < m) || null;
+    lista.push({ id, icono, titulo, ganado: logrado.length > 0, nivel: logrado.length ? logrado[logrado.length - 1] : 0, valor, siguiente: sig,
+      detalle: logrado.length ? textoNivel(logrado[logrado.length - 1]) : textoFalta(metas[0]),
+      falta: sig ? textoFalta(sig) : null, clave: `${id}:${logrado.length ? logrado[logrado.length - 1] : 0}` });
+  };
+
+  lista.push({ id: 'primer_pago', icono: '✓', titulo: 'Primer pago registrado', ganado: pagos.length > 0, detalle: pagos.length ? 'Empezaste a llevar el control de tus pagos.' : 'Marca tu primer pago como pagado.', clave: 'primer_pago' });
+
+  niveles('puntual', '📅', 'Puntual', aTiempo.length, [5, 10, 25],
+    (n) => `${aTiempo.length} pagos confirmados a tiempo (nivel ${n}).`,
+    (n) => `Llevas ${aTiempo.length} de ${n} pagos a tiempo.`);
+
+  lista.push({ id: 'antes', icono: '⏱', titulo: 'Pagaste antes de la fecha', ganado: antes.length > 0,
+    detalle: antes.length ? `${antes.length} ${antes.length === 1 ? 'pago confirmado' : 'pagos confirmados'} antes de su fecha.` : 'Confirma un pago antes del día en que vence.', clave: 'antes' });
+
+  // Meses sin recargos: meses ya cerrados con al menos un pago, todos confirmados a tiempo y sin recargos.
+  const mesActual = hoy.slice(0, 7);
+  const mesesCerrados = [];
+  if (ini) {
+    for (let m = ini.slice(0, 7); m < mesActual; m = addMonthsClamped(m + '-01', 1).slice(0, 7)) mesesCerrados.push(m);
+  }
+  const estadoMes = (m) => {
+    const desde = m + '-01', hasta = addDays(addMonthsClamped(desde, 1), -1);
+    let cuotas = 0, ok = true;
+    for (const d of deudas) {
+      for (const c of debtInstallments(d, desde, hasta)) {
+        if (ini && c.fecha < ini) continue;
+        cuotas++;
+        const t = pagoDe.get(`${d.id}|${c.fecha}`);
+        if (!t || t.fecha > c.fecha || Number(t.recargo) > 0) ok = false;
+      }
+      if (Object.keys(d.recargos || {}).some((f) => f >= desde && f <= hasta)) ok = false;
+    }
+    return cuotas ? (ok ? 'ok' : 'mal') : 'sin';
+  };
+  let racha = 0, mejor = 0, totalOk = 0;
+  for (const m of mesesCerrados) {
+    const e = estadoMes(m);
+    if (e === 'ok') { racha++; totalOk++; mejor = Math.max(mejor, racha); } else if (e === 'mal') racha = 0;
+  }
+  niveles('sin_recargos', '🛡', 'Meses sin recargos', totalOk, [1, 3, 6, 12],
+    (n) => `${totalOk} ${totalOk === 1 ? 'mes cerrado' : 'meses cerrados'} con todos tus pagos a tiempo y sin recargos.`,
+    (n) => totalOk ? `Llevas ${totalOk} de ${n} meses sin recargos.` : 'Cierra un mes con todos tus pagos a tiempo y sin recargos.');
+  niveles('racha', '🔥', 'Racha', racha, [2, 3, 6, 12],
+    (n) => `${racha} meses seguidos sin recargos${mejor > racha ? ` (tu mejor racha: ${mejor})` : ''}.`,
+    (n) => `Llevas ${racha} de ${n} meses seguidos sin recargos.`);
+
+  // Deudas liquidadas: todas sus cuotas ya vencieron y están pagadas (o la marcaste liquidada).
+  const liquidadas = [];
+  for (const d of deudas) {
+    if (d.liquidada) { liquidadas.push(d); continue; }
+    const fin = debtEndDate(d);
+    if (!fin || fin > hoy) continue;
+    const cs = debtInstallments(d, ini || '1900-01-01', fin).filter((c) => !ini || c.fecha >= ini);
+    if (cs.length && cs.every((c) => pagoDe.has(`${d.id}|${c.fecha}`))) liquidadas.push(d);
+  }
+  for (const d of liquidadas) lista.push({ id: 'liquidada', icono: '🎉', titulo: `¡Adiós ${d.alias}!`, ganado: true, detalle: 'Terminaste de pagar esta deuda.', clave: `liquidada:${d.id}` });
+  if (!liquidadas.length) lista.push({ id: 'liquidada', icono: '🎉', titulo: 'Deuda liquidada', ganado: false, detalle: 'Se gana el día que terminas de pagar una deuda.', clave: 'liquidada:0' });
+
+  const diasGasto = new Set(txs.filter((t) => t.tipo === 'gasto_dia' && t.fecha).map((t) => t.fecha)).size;
+  niveles('consciente', '👀', 'Consciente', diasGasto, [7, 30, 90],
+    (n) => `${diasGasto} días registrando tus gastos del día.`,
+    (n) => `Llevas ${diasGasto} de ${n} días registrando tus gastos del día.`);
+
+  const extras = [
+    ...txs.filter((t) => t.tipo === 'utilidad_extra' || t.tipo === 'venta_articulo'),
+    ...(data.ingresos || []).filter((x) => x.rec?.freq === 'unica' && x.rec.inicio <= hoy && x.tipo !== 'fijo' && !/aguinaldo/i.test(x.fuente || '')),
+  ];
+  lista.push({ id: 'ingreso_extra', icono: '💪', titulo: 'Ingreso extra', ganado: extras.length > 0,
+    total: extras.reduce((a, t) => a + t.monto, 0),
+    detalle: extras.length ? `Registraste ${extras.length} ${extras.length === 1 ? 'ingreso extra' : 'ingresos extra'}.` : 'Registra un ingreso extra (una venta, horas extra, un trabajo).', clave: 'ingreso_extra' });
+
+  const conDeuda = deudas.length > 0;
+  const enCero = conDeuda && deudas.every((d) => liquidadas.includes(d) || d.archivado);
+  lista.push({ id: 'cero', icono: '🏁', titulo: '¡Llegaste a CERO!', ganado: enCero, especial: true,
+    detalle: enCero ? 'Ya no debes nada. Tu libertad llegó.' : 'El gran reconocimiento: se gana el día de tu último pago.', clave: 'cero' });
+
+  return lista;
+}
+
 /* ===================== Simulador: ¿y si gano más? ===================== */
 
 export const FRECUENCIAS_EXTRA = { unica: 'Una sola vez', semanal: 'Cada semana', cada14: 'Cada 14 días', quincenal: 'Cada quincena', mensual: 'Cada mes' };

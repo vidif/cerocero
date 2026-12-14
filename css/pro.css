@@ -109,3 +109,19 @@ body { font-size: 15.5px; }
 .sim-fechas { text-align: right; font-size: .86rem; }
 .sim-fechas small { display: block; }
 .sim-nota { background: var(--soft); border-style: dashed; }
+
+/* Reconocimientos */
+.logros-lista { display: grid; gap: .5rem; margin: .3rem 0 .6rem; }
+.logro { display: grid; grid-template-columns: 44px 1fr; gap: .7rem; align-items: center; padding: .65rem .7rem; border: 1px solid var(--borde); border-radius: 14px; background: var(--papel); }
+.logro strong { display: block; font-size: .95rem; }
+.logro small { display: block; font-size: .8rem; color: var(--muted); }
+.logro .pill { display: inline-block; font-size: .68rem; padding: 0 .45rem; vertical-align: middle; }
+.logro-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 1.35rem; background: var(--pos-claro); }
+.logro.ganado { border-color: color-mix(in srgb, var(--pos) 40%, var(--borde)); }
+.logro.ganado strong { color: var(--pos-t); }
+.logro.pendiente .logro-ic { background: var(--soft); filter: grayscale(1); opacity: .6; }
+.logro.pendiente strong { color: var(--tinta); }
+.logro.especial.ganado { background: linear-gradient(135deg, var(--pos-claro), color-mix(in srgb, var(--pri) 12%, var(--papel))); }
+.logro-barra { display: block; height: 6px; border-radius: 99px; background: var(--soft); margin-top: .35rem; overflow: hidden; }
+.logro-barra span { display: block; height: 100%; background: var(--pos); border-radius: 99px; }
+.logros-sig { margin-top: .9rem; }
