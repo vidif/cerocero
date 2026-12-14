@@ -59,7 +59,7 @@ export function avisoCorreoDe(data, hoy, pag = E.paidKeys(data)) {
   xs.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
   const proximos = [];
   for (const x of xs) { if (JSON.stringify(proximos).length > 2400) break; proximos.push(x); }
-  return { correo: true, anticipacion: Number.isInteger(a.anticipacion) ? a.anticipacion : 3, proximos };
+  return { correo: true, nivel: ['tranquilo', 'normal', 'pendiente'].includes(a.nivel) ? a.nivel : 'normal', anticipacion: Number.isInteger(a.anticipacion) ? a.anticipacion : 3, proximos };
 }
 
 /* --------------------------- Conexión inicial --------------------------- */

@@ -9,6 +9,7 @@ import { TEMAS, aplicarTema, iniciales } from './shell.js';
 import { buildDemo } from '../demo.js';
 import * as nube from '../nube.js';
 import { tarjetaCuenta } from './v-cuenta.js';
+import { arranque } from './v-arranque.js';
 
 export const forms = {};
 
@@ -35,9 +36,11 @@ export function onboarding() {
       </div>
     </div>`;
   }
+  if (String(state.onboarding).startsWith('arr-')) return arranque();
   const p = state.data.perfil;
   return `<div class="onb">
     <p class="step">Paso 1 de 4 · Punto de partida</p>
+    <div class="arr-barra" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span></div>
     <h2>¿Con cuánto dinero cuentas hoy?</h2>
     <p class="muted">Solo efectivo y dinero en cuentas. <strong>No incluyas líneas de crédito</strong> ni dinero ya comprometido.</p>
     <form class="card form" data-form="onb-perfil">
@@ -47,7 +50,7 @@ export function onboarding() {
       ${field({ name: 'reservaProtegida', label: 'Reserva que NO quieres tocar', type: 'money', value: p.reservaProtegida, help: 'Por ejemplo, un colchón para emergencias. Puede ser 0.' })}
       <button class="btn primary" type="submit">Continuar</button>
     </form>
-    <p class="muted small">Después registrarás deudas (paso 2), ingresos (paso 3) y tu presupuesto de vida (paso 4).</p>
+    <p class="muted small">Después: lo que ganas (paso 2), lo que debes (paso 3) y cuánto gastas al mes (paso 4). En 5 minutos ves tu fecha de libertad.</p>
   </div>`;
 }
 
@@ -207,7 +210,7 @@ forms['onb-perfil'] = forms.perfil = (form, kind) => {
   if (showErrs(form, errs)) return;
   if (upd.fechaInicial !== p.fechaInicial || upd.saldoInicial !== p.saldoInicial) upd.conciliadoEn = nowISO();
   Object.assign(p, upd);
-  if (kind === 'onb-perfil') { state.onboarding = null; location.hash = '#deudas'; }
+  if (kind === 'onb-perfil') { state.onboarding = 'arr-ingreso'; location.hash = '#inicio'; }
   commit('editar_perfil');
 };
 forms.conciliar = (form) => {

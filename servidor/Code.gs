@@ -62,7 +62,10 @@ function instalarAvisos() {
 
 function enviarAvisos(hoyForzado) {
   const hoy = hoyForzado || Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd');
-  const lunes = new Date(hoy + 'T12:00:00Z').getUTCDay() === 1;
+  const dia = new Date(hoy + 'T12:00:00Z');
+  const lunes = dia.getUTCDay() === 1;
+  const primero = hoy.slice(8) === '01';
+  const ayer = sumarDias(hoy, -1), manana = sumarDias(hoy, 1), semana = sumarDias(hoy, 6);
   const usuarios = leer('Usuarios');
   const enviados = [];
   leer('Datos').forEach((d) => {
@@ -71,31 +74,39 @@ function enviarAvisos(hoyForzado) {
     if (!av || !av.correo || !Array.isArray(av.proximos)) return;
     const u = usuarios.find((x) => x.usuario === d.usuario);
     if (!u || u.estado !== 'activo' || !u.correo) return;
-    const ant = Math.min(Math.max(Number(av.anticipacion) || 3, 0), 14);
-    const limite = sumarDias(hoy, ant), semana = sumarDias(hoy, 6), hace7 = sumarDias(hoy, -7);
-    const pagos = av.proximos.map((x) => ({ fecha: String(x[0]), concepto: String(x[1] || ''), monto: Number(x[2]) || 0 }))
-      .filter((x) => x.fecha >= hace7);
-    const vencidos = pagos.filter((x) => x.fecha < hoy);
+    // Nivel de avisos que eligió el usuario: tranquilo · normal · pendiente (muy pendiente).
+    const nivel = ['tranquilo', 'normal', 'pendiente'].indexOf(av.nivel) >= 0 ? av.nivel : 'normal';
+    const ant = Math.min(Math.max(Number(av.anticipacion) || 3, 1), 14);
+    const pagos = av.proximos.map((x) => ({ fecha: String(x[0]), concepto: String(x[1] || ''), monto: Number(x[2]) || 0 }));
+    const nombre = u.nombre ? ' ' + esc(String(u.nombre).split(' ')[0]) : '';
+
+    // Cierre de mes: el día 1, un resumen positivo para todos los niveles.
+    if (primero) {
+      const mesPasado = MESES_L[Number(ayer.slice(5, 7)) - 1], mesNuevo = MESES_L[Number(hoy.slice(5, 7)) - 1];
+      const delMes = pagos.filter((x) => x.fecha.slice(0, 7) === hoy.slice(0, 7));
+      const html = marco(`<p>Hola${nombre}, cerraste <strong>${mesPasado}</strong>. 🎉</p>
+        <p>Entra a CERO para ver tu cierre del mes: tus pagos a tiempo, tus reconocimientos y cómo vas.</p>
+        ${delMes.length ? `<p>En <strong>${mesNuevo}</strong> tienes ${delMes.length} ${delMes.length === 1 ? 'pago' : 'pagos'} por <strong>${pesos(suma(delMes))}</strong>. Te avisaremos con tiempo.</p>` : `<p>En <strong>${mesNuevo}</strong> no tienes pagos de deudas registrados.</p>`}`, 'Ver mi cierre del mes', SITIO + '/#cierre');
+      MailApp.sendEmail({ to: u.correo, subject: `CERO · Cerraste ${mesPasado}: mira cómo te fue`, htmlBody: html, name: 'CERO' });
+      bitacora(u.usuario, 'aviso_correo', 'cierre de mes');
+    }
+
+    const olvidados = pagos.filter((x) => x.fecha === ayer); // un pago que se pasó se avisa una sola vez
     const deHoy = pagos.filter((x) => x.fecha === hoy);
-    const pronto = pagos.filter((x) => x.fecha > hoy && x.fecha <= limite);
+    const pronto = nivel === 'tranquilo' ? [] : nivel === 'normal' ? pagos.filter((x) => x.fecha === manana) : pagos.filter((x) => x.fecha > hoy && x.fecha <= sumarDias(hoy, ant));
     const deSemana = lunes ? pagos.filter((x) => x.fecha >= hoy && x.fecha <= semana) : [];
-    if (!vencidos.length && !deHoy.length && !pronto.length && !deSemana.length) return;
+    if (!olvidados.length && !deHoy.length && !pronto.length && !deSemana.length) return;
     const asunto = deHoy.length
-      ? `CERO · Hoy pagas ${deHoy.length === 1 ? deHoy[0].concepto + ' ' + pesos(deHoy[0].monto) : deHoy.length + ' pagos: ' + pesos(suma(deHoy))}`
-      : vencidos.length ? `CERO · Tienes ${vencidos.length} ${vencidos.length === 1 ? 'pago' : 'pagos'} sin confirmar`
-      : lunes && deSemana.length ? `CERO · Esta semana pagas ${pesos(suma(deSemana))}`
-      : `CERO · Se acerca: ${pronto[0].concepto} el ${fechaCorta(pronto[0].fecha)}`;
-    const bloque = (titulo, xs, color) => xs.length ? `<h3 style="margin:18px 0 6px;font-size:15px;color:${color}">${titulo}</h3><table style="width:100%;border-collapse:collapse;font-size:14px">${xs.map((x) => `<tr><td style="padding:6px 0;border-bottom:1px solid #e5e9f0;color:#5b6475;width:70px">${fechaCorta(x.fecha)}</td><td style="padding:6px 0;border-bottom:1px solid #e5e9f0">${esc(x.concepto)}</td><td style="padding:6px 0;border-bottom:1px solid #e5e9f0;text-align:right;font-weight:700">${pesos(x.monto)}</td></tr>`).join('')}<tr><td></td><td style="padding:6px 0;color:#5b6475">Total</td><td style="padding:6px 0;text-align:right;font-weight:800">${pesos(suma(xs))}</td></tr></table>` : '';
-    const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:auto;color:#14213d">
-      <p style="font-size:20px;font-weight:800;letter-spacing:3px;color:#123a6b;margin:0">CERO</p>
-      <p style="color:#0f8a6c;margin:2px 0 16px">Tu libertad tiene una fecha.</p>
-      <p>Hola${u.nombre ? ' ' + esc(String(u.nombre).split(' ')[0]) : ''}, esto es lo que tienes que pagar:</p>
-      ${bloque('Se te pasaron (confirma si ya pagaste)', vencidos, '#b4530b')}
-      ${bloque('Hoy', deHoy, '#123a6b')}
-      ${bloque(`Próximos ${ant} días`, pronto, '#123a6b')}
-      ${lunes ? bloque('Tu semana', deSemana, '#123a6b') : ''}
-      <p style="margin:22px 0"><a href="${SITIO}" style="background:#123a6b;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">Abrir CERO y marcar pagos</a></p>
-      <p style="font-size:12px;color:#7a8394">Recibes este correo porque activaste «Avisarme por correo» en CERO (Pagos → Próximos pagos). Ahí mismo lo puedes apagar.</p></div>`;
+      ? `CERO · Hoy te toca ${deHoy.length === 1 ? deHoy[0].concepto + ' ' + pesos(deHoy[0].monto) : deHoy.length + ' pagos: ' + pesos(suma(deHoy))}`
+      : olvidados.length ? `CERO · ¿Ya quedó tu pago de ${olvidados[0].concepto}?`
+      : lunes && deSemana.length ? `CERO · Tu semana: ${deSemana.length} ${deSemana.length === 1 ? 'pago' : 'pagos'} por ${pesos(suma(deSemana))}`
+      : `CERO · ${pronto[0].fecha === manana ? 'Mañana' : 'El ' + fechaCorta(pronto[0].fecha)} te toca ${pronto[0].concepto}`;
+    const bloque = (titulo, xs) => xs.length ? `<h3 style="margin:18px 0 6px;font-size:15px;color:#123a6b">${titulo}</h3><table style="width:100%;border-collapse:collapse;font-size:14px">${xs.map((x) => `<tr><td style="padding:6px 0;border-bottom:1px solid #e5e9f0;color:#5b6475;width:70px">${fechaCorta(x.fecha)}</td><td style="padding:6px 0;border-bottom:1px solid #e5e9f0">${esc(x.concepto)}</td><td style="padding:6px 0;border-bottom:1px solid #e5e9f0;text-align:right;font-weight:700">${pesos(x.monto)}</td></tr>`).join('')}${xs.length > 1 ? `<tr><td></td><td style="padding:6px 0;color:#5b6475">Total</td><td style="padding:6px 0;text-align:right;font-weight:800">${pesos(suma(xs))}</td></tr>` : ''}</table>` : '';
+    const html = marco(`<p>Hola${nombre}, esto es lo que viene:</p>
+      ${bloque('Hoy te toca', deHoy)}
+      ${bloque(nivel === 'normal' ? 'Mañana' : `En los próximos ${ant} días`, pronto)}
+      ${lunes ? bloque('Tu semana', deSemana) : ''}
+      ${olvidados.length ? `${bloque('¿Ya quedó?', olvidados)}<p style="font-size:13px;color:#5b6475">Si ya lo pagaste, solo márcalo en CERO. Si no, págalo en cuanto puedas para evitar recargos.</p>` : ''}`, 'Abrir CERO y marcar pagos', SITIO);
     MailApp.sendEmail({ to: u.correo, subject: asunto, htmlBody: html, name: 'CERO' });
     bitacora(u.usuario, 'aviso_correo', asunto);
     enviados.push(u.usuario);
@@ -104,6 +115,15 @@ function enviarAvisos(hoyForzado) {
   return enviados;
 }
 
+const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function marco(cuerpo, boton, liga) {
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:auto;color:#14213d">
+    <p style="font-size:20px;font-weight:800;letter-spacing:3px;color:#123a6b;margin:0">CERO</p>
+    <p style="color:#0f8a6c;margin:2px 0 16px">Tu libertad tiene una fecha.</p>
+    ${cuerpo}
+    <p style="margin:22px 0"><a href="${liga}" style="background:#123a6b;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">${boton}</a></p>
+    <p style="font-size:12px;color:#7a8394">Recibes este correo porque activaste «Avisarme por correo» en CERO (Pagos → Próximos pagos). Ahí mismo eliges qué tanto quieres que te avisemos, o lo apagas.</p></div>`;
+}
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function suma(xs) { return xs.reduce((a, x) => a + x.monto, 0); }
 function pesos(c) { return '$' + Math.round(c / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }

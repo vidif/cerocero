@@ -5,6 +5,7 @@ import {
   E, state, views, actions, esc, money, signed, fdate, tx, icon, seg, stat, pill, pageHead, tabs,
   planData, totals, periodSeg, balanceStrip, keepScroll, commit, simulados, estadoCorto, ui, MESES_L, tabsDe,
 } from './core.js';
+import { tarjetaCierre } from './v-cierre.js';
 import { alertas, avisosCfg } from './v-alertas.js';
 import { porConfirmar } from './v-confirmar.js';
 
@@ -218,6 +219,7 @@ views.inicio = () => {
     <h1 class="sen sr-only">${nombre ? `Hola, ${esc(nombre)}` : 'Tu resumen'}</h1>
     ${tabsDe('inicio')}
     ${state.cambio ? `<div class="toast" role="status"><strong>Qué cambió:</strong> ${esc(state.cambio.texto)} <button class="link" data-act="cerrar-cambio" aria-label="Cerrar">×</button></div>` : ''}
+    ${tarjetaCierre()}
     <div class="sen">${heroSencillo(p, inf)}${siguienteAccion(p, 3)}</div>
     <div class="det">${hero(p, inf)}</div>
     <a class="card consulta-atajo" href="#consulta"><span><strong>¿Cómo vas a estar en una fecha?</strong><br><span class="muted small">Elige un día y ve cuánto pagas hasta entonces y con cuánto llegas.</span></span><span class="btn">Consultar</span></a>

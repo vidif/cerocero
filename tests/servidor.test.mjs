@@ -102,8 +102,8 @@ test('enviarAvisos manda correo solo a quien lo activó y con pagos cercanos', (
   assert.deepEqual([...env], ['laura']);
   assert.equal(correos.length, 1);
   assert.equal(correos[0].to, 'l@x.com');
-  assert.match(correos[0].subject, /Hoy pagas Coppel \$950/);
-  assert.match(correos[0].htmlBody, /Tarjeta Oro/);
+  assert.match(correos[0].subject, /Hoy te toca Coppel \$950/);
+  assert.match(correos[0].htmlBody, /Tarjeta Oro/, 'el lunes trae la semana');
   assert.doesNotMatch(correos[0].htmlBody, /Lejos/);
   assert.equal(ctx.enviarAvisos('2026-12-25').length, 0, 'sin pagos cercanos no manda nada');
 });
@@ -119,4 +119,26 @@ test('cambiarCorreo pide la contraseña, valida y evita correos repetidos', () =
   assert.equal(r.ok, true); assert.equal(r.correo, 'nuevo@x.com');
   assert.equal(api({ accion: 'yo', token: a.token }).correo, 'nuevo@x.com');
   assert.equal(api({ accion: 'entrar', usuario: 'nuevo@x.com', clave: 'secreta123' }).ok, true, 'entra con el correo nuevo');
+});
+
+test('niveles de avisos: tranquilo, normal y muy pendiente; olvidado una sola vez; cierre el día 1', () => {
+  const { llamar, ctx } = crearServidor();
+  let correos = [];
+  ctx.Logger = { log() {} };
+  ctx.MailApp = { sendEmail: (o) => correos.push(o) };
+  const reg = (u) => llamar({ accion: 'registrar', usuario: u, correo: u + '@x.com', clave: 'secreta123', aceptoPrivacidad: true }).token;
+  const prox = [['2026-12-16', 'Coppel', 95000], ['2027-01-05', 'Tarjeta', 180000]];
+  for (const [u, nivel] of [['tranq', 'tranquilo'], ['norm', 'normal'], ['pend', 'pendiente']]) {
+    llamar({ accion: 'guardar', token: reg(u), datos: { x: 1 }, resumen: { aviso: { correo: true, nivel, anticipacion: 3, proximos: prox } } });
+  }
+  const quien = (hoy) => { correos = []; ctx.enviarAvisos(hoy); return correos.map((c) => c.to.split('@')[0]).sort(); };
+  assert.deepEqual(quien('2026-12-13'), ['pend'], '3 días antes: solo muy pendiente');
+  assert.deepEqual(quien('2026-12-15'), ['norm', 'pend'], 'un día antes: normal y muy pendiente');
+  assert.deepEqual(quien('2026-12-16'), ['norm', 'pend', 'tranq'], 'el día: todos');
+  assert.deepEqual(quien('2026-12-17'), ['norm', 'pend', 'tranq'], 'al día siguiente: ¿ya quedó? (una vez)');
+  assert.match(correos[0].subject, /¿Ya quedó tu pago de Coppel\?/);
+  assert.deepEqual(quien('2026-12-18'), [], 'no insiste más');
+  correos = []; ctx.enviarAvisos('2027-01-01');
+  assert.ok(correos.length >= 3 && correos.every((c) => /Cerraste diciembre/.test(c.subject) || /semana/i.test(c.subject) || /toca/.test(c.subject)));
+  assert.equal(correos.filter((c) => /Cerraste diciembre/.test(c.subject)).length, 3, 'cierre de mes para todos');
 });

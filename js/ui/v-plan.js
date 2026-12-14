@@ -251,6 +251,7 @@ views.misiones = () => {
       <p class="tiny">${esc(pr.nota)}</p><button class="btn primary" data-act="aceptar-mision">Acepto el reto</button></article>` : ''}
     ${!pr && !activas.length ? `<div class="card ok-card"><p class="eyebrow">No te falta dinero en ningún mes</p><p>Por ahora no necesitas un reto. Sigue pagando en tus fechas: abajo van tus reconocimientos.</p></div>` : ''}
     <section class="card logros"><div class="card-h"><h2>Tus reconocimientos</h2><span class="muted small">${ganados.length} de ${logros.length}</span></div>
+      <p class="small"><a class="link" href="#cierre">Ver el cierre de mes →</a></p>
       ${ganados.length ? `<ul class="plain logros-lista">${ganados.map(logro).join('')}</ul>` : '<p class="small muted">Aún no tienes reconocimientos. El primero llega cuando marques un pago como pagado.</p>'}
       ${pendientes.length ? `<p class="eyebrow logros-sig">Por ganar</p><ul class="plain logros-lista">${pendientes.map(logro).join('')}</ul>` : ''}
     </section>

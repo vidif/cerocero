@@ -9,7 +9,7 @@ import { listaPorConfirmar } from './v-confirmar.js';
 
 export function avisosCfg() {
   const a = state.data?.perfil?.avisos || {};
-  return { anticipacion: Number.isInteger(a.anticipacion) ? a.anticipacion : 3, navegador: !!a.navegador, correo: !!a.correo, contactos: Array.isArray(a.contactos) ? a.contactos : [] };
+  return { anticipacion: Number.isInteger(a.anticipacion) ? a.anticipacion : 3, navegador: !!a.navegador, correo: !!a.correo, nivel: ['tranquilo', 'normal', 'pendiente'].includes(a.nivel) ? a.nivel : 'normal', contactos: Array.isArray(a.contactos) ? a.contactos : [] };
 }
 
 /** Alertas vigentes (se calculan sobre tus datos reales, sin préstamos simulados). */
@@ -94,7 +94,14 @@ views.alertas = () => {
     <section class="card row-between"><div><strong>¿Quieres ver enero o más adelante?</strong><p class="small muted">Ve tus pagos de cualquier mes, con totales y lo que te queda de cada deuda.</p></div><a class="btn" href="#pagosmes">Mes a mes</a></section>
     <div class="grid-2">
       <section class="card"><div class="card-h"><h2>${icon('alert', 18)} Cómo te avisamos</h2></div>
-        <div class="lever"><span>Avisarme con</span>${seg('anticipacion', String(cfg.anticipacion), [['1', '1 día'], ['3', '3 días'], ['5', '5 días'], ['7', '7 días']])}</div>
+        <p class="small"><strong>¿Qué tanto quieres que te avisemos?</strong></p>
+        ${seg('nivelaviso', cfg.nivel, [['tranquilo', 'Tranquilo'], ['normal', 'Normal'], ['pendiente', 'Muy pendiente']], 'aria-label="Qué tanto avisarte"')}
+        <p class="tiny nivel-txt">${{
+          tranquilo: 'Solo el día del pago y el resumen de los lunes.',
+          normal: 'Un día antes y el mismo día, más el resumen de los lunes.',
+          pendiente: `Desde ${cfg.anticipacion} ${cfg.anticipacion === 1 ? 'día' : 'días'} antes hasta el día del pago, más el resumen de los lunes.`,
+        }[cfg.nivel]} Si un pago se te pasa, te preguntamos una sola vez si ya quedó.</p>
+        ${cfg.nivel === 'pendiente' ? `<div class="lever"><span>Empezar a avisarme</span>${seg('anticipacion', String(cfg.anticipacion), [['2', '2 días antes'], ['3', '3 días'], ['5', '5 días'], ['7', '7 días']])}</div>` : ''}
         ${bloqueCorreo(cfg)}
         <ul class="plain small">
           <li>${icon('check', 14)} Aviso en todas las pantallas cuando un pago vence hoy o ya venció.</li>
@@ -207,6 +214,7 @@ function guardarCfg(cambios) {
 }
 
 actions['set-anticipacion'] = (b) => keepScroll(() => guardarCfg({ anticipacion: Number(b.dataset.v) }));
+actions['set-nivelaviso'] = (b) => keepScroll(() => guardarCfg({ nivel: b.dataset.v }));
 
 /** Avisos por correo: el servidor manda un correo a las 8:00 am cuando hay pagos de hoy, vencidos o cercanos. */
 function bloqueCorreo(cfg) {
@@ -215,8 +223,8 @@ function bloqueCorreo(cfg) {
     <div class="row-between"><p class="small"><strong>${icon('mail', 15)} Avisarme por correo</strong></p>
       <button type="button" class="switch ${cfg.correo ? 'on' : ''}" role="switch" aria-checked="${cfg.correo}" data-act="aviso-correo" aria-label="Avisarme por correo"><span></span></button></div>
     <p class="tiny">${cfg.correo
-      ? `Activado. A las 8:00 am te llega un correo${state.cuenta.correo ? ` a <strong>${esc(state.cuenta.correo)}</strong>` : ' a tu correo registrado'} cuando tengas un pago hoy, uno vencido o uno en los próximos ${cfg.anticipacion} ${cfg.anticipacion === 1 ? 'día' : 'días'}. Los lunes, además, el resumen de la semana. <button type="button" class="link" data-act="cambiar-correo">Cambiar correo</button>`
-      : 'Te llega un correo a las 8:00 am solo los días que tengas algo que pagar, y los lunes el resumen de la semana.'}</p>
+      ? `Activado. Los correos llegan a las 8:00 am${state.cuenta.correo ? ` a <strong>${esc(state.cuenta.correo)}</strong>` : ' a tu correo registrado'}, según el nivel que elegiste arriba. El día 1 de cada mes, además, tu cierre del mes. <button type="button" class="link" data-act="cambiar-correo">Cambiar correo</button>`
+      : 'Te llega un correo a las 8:00 am según el nivel que elijas arriba, solo los días que tengas algo que pagar.'}</p>
   </div>`;
 }
 actions['aviso-correo'] = () => {
