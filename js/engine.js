@@ -1384,6 +1384,47 @@ export function withGoals(data, schedule) {
   return { ...data, extras: [...(data.extras || []), ...extras] };
 }
 
+/* ===================== Simulador: ¿y si gano más? ===================== */
+
+export const FRECUENCIAS_EXTRA = { unica: 'Una sola vez', semanal: 'Cada semana', cada14: 'Cada 14 días', quincenal: 'Cada quincena', mensual: 'Cada mes' };
+
+/**
+ * Simula un ingreso extra sin tocar los datos: compara el plan actual contra el plan con el extra.
+ * No adelanta pagos ni propone qué deuda pagar: solo muestra faltantes, saldo mes a mes y fechas de compra.
+ * base = datos del plan (reales + préstamos simulados), sin compras de metas; extra = { monto, freq, inicio, veces? }.
+ */
+export function simularIngresoExtra(base, extra, { escenario = 'conservador', hoy, meses = 12 } = {}) {
+  if (!extra || !Number.isInteger(extra.monto) || extra.monto <= 0 || !FRECUENCIAS_EXTRA[extra.freq] || !isValidISO(extra.inicio)) return { ok: false, error: 'Escribe cuánto y desde cuándo.' };
+  const rec = { freq: extra.freq, inicio: extra.inicio };
+  if (extra.freq !== 'unica' && Number.isInteger(extra.veces) && extra.veces > 0) rec.veces = extra.veces;
+  const ing = { id: 'sim-ingreso-extra', fuente: 'Ingreso extra (simulado)', monto: extra.monto, certeza: 'confirmado', tipo: 'variable', rec };
+  const sim = { ...base, ingresos: [...(base.ingresos || []), ing] };
+  const opts = { escenario, hoy };
+  const conMetas = (base.metas || []).some((g) => !g.comprada && !g.archivado);
+  const metasB = conMetas ? goalSchedule(base, opts) : null;
+  const metasS = conMetas ? goalSchedule(sim, opts) : null;
+  const ultMeta = [...(metasB?.metas || []), ...(metasS?.metas || [])].map((r) => r.fecha).filter(Boolean).sort().pop();
+  const hastaMin = [ultMeta ? addMonthsClamped(ultMeta, 1) : null, addMonthsClamped(hoy, meses)].filter(Boolean).sort().pop();
+  const pB = project(withGoals(base, metasB), { ...opts, hastaMin });
+  const pS = project(withGoals(sim, metasS), { ...opts, hastaMin });
+  if (!pB.ok || !pS.ok) return { ok: false, error: pB.error || pS.error || 'No se pudo simular.' };
+  const mB = monthlyCuts(pB).slice(0, meses), mS = monthlyCuts(pS).slice(0, meses);
+  const fin = mB.length ? mB[mB.length - 1].hasta : hoy;
+  const extraTotal = expandRecurrence(rec, hoy, fin).length * extra.monto;
+  const diasRojos = (p) => p.dias.filter((d) => d.fecha >= p.hoy && d.fecha <= fin && d.faltante > 0).length;
+  const porMeta = (metasB?.metas || []).map((r) => {
+    const s2 = (metasS?.metas || []).find((x) => x.id === r.id);
+    return { id: r.id, nombre: r.nombre, monto: r.monto, fechaAntes: r.fecha || null, fechaDespues: s2?.fecha || null };
+  });
+  return {
+    ok: true, ing, fin, extraTotal,
+    antes: { proj: pB, faltanteMaximo: pB.faltanteMaximo || 0, primerFaltante: pB.primerFaltante || null, diasRojos: diasRojos(pB), cierre: mB.length ? mB[mB.length - 1].cierre : null, cero: pB.cero },
+    despues: { proj: pS, faltanteMaximo: pS.faltanteMaximo || 0, primerFaltante: pS.primerFaltante || null, diasRojos: diasRojos(pS), cierre: mS.length ? mS[mS.length - 1].cierre : null, cero: pS.cero },
+    meses: mB.map((m, i) => ({ mes: m.mes, antes: m.cierre, despues: mS[i] ? mS[i].cierre : null, faltaAntes: m.faltanteMax, faltaDespues: mS[i] ? mS[i].faltanteMax : 0 })),
+    metas: porMeta,
+  };
+}
+
 /* ===================== Alertas y recordatorios de pago ===================== */
 
 /**

@@ -671,3 +671,21 @@ test('estadoMesDeudas: pagos del mes cuadran y cuánto queda por deuda', async (
   assert.equal(m.quedaInicio, 200000); assert.equal(m.quedaFinal, 100000);
   assert.equal(ene.terminan[0], 'Coppel');
 });
+
+test('simularIngresoExtra: compara sin y con extra sin tocar los datos', async () => {
+  const E2 = await import('../js/engine.js');
+  const D = await import('../js/demo.js');
+  const d = D.buildDemo('2026-12-13');
+  const copia = JSON.stringify(d);
+  const r = E2.simularIngresoExtra(d, { monto: 200000, freq: 'mensual', inicio: '2026-12-20' }, { hoy: '2026-12-13', escenario: d.perfil.escenario });
+  assert.equal(r.ok, true);
+  assert.equal(JSON.stringify(d), copia, 'no modifica los datos');
+  assert.ok(r.despues.faltanteMaximo <= r.antes.faltanteMaximo);
+  assert.ok(r.despues.cierre > r.antes.cierre);
+  assert.equal(r.meses.length, 12);
+  assert.equal(r.despues.cero.fechaContractual ?? r.despues.cero.fecha, r.antes.cero.fechaContractual ?? r.antes.cero.fecha, 'la fecha de libertad no se adelanta');
+  const una = E2.simularIngresoExtra(d, { monto: 700000, freq: 'unica', inicio: '2026-12-14' }, { hoy: '2026-12-13', escenario: d.perfil.escenario });
+  assert.equal(una.despues.faltanteMaximo, 0, 'un extra suficiente antes del faltante lo cubre');
+  assert.equal(una.despues.cero.estado, 'viable');
+  assert.equal(E2.simularIngresoExtra(d, { monto: 0, freq: 'mensual', inicio: '2026-12-20' }, { hoy: '2026-12-13' }).ok, false);
+});

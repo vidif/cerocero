@@ -91,3 +91,21 @@ body { font-size: 15.5px; }
 .switch span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .15s; }
 .switch.on { background: var(--pos); }
 .switch.on span { transform: translateX(18px); }
+
+/* Simulador «¿Y si gano más?» */
+.sim-form .btn.block { margin-top: .4rem; }
+.sim-veredicto { border-left: 5px solid var(--borde); }
+.sim-veredicto.luz-verde { border-left-color: var(--pos); background: color-mix(in srgb, var(--pos-claro) 60%, var(--papel)); }
+.sim-veredicto.luz-amarillo { border-left-color: var(--alr); background: color-mix(in srgb, var(--alr-claro) 60%, var(--papel)); }
+.sim-veredicto.luz-rojo { border-left-color: var(--neg, #c0392b); }
+.sim-veredicto h2 { font-size: 1.15rem; margin: .1rem 0 .3rem; }
+.sim-tabla { font-size: .9rem; }
+.sim-tr { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--borde); align-items: baseline; }
+.sim-tr .num { text-align: right; }
+.sim-tr small { display: block; font-size: .72rem; }
+.sim-th { font-size: .74rem; color: var(--muted); font-weight: 700; }
+.sim-th span:not(:first-child) { text-align: right; }
+.sim-metas li { grid-template-columns: 1fr auto; }
+.sim-fechas { text-align: right; font-size: .86rem; }
+.sim-fechas small { display: block; }
+.sim-nota { background: var(--soft); border-style: dashed; }
