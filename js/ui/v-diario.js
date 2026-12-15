@@ -28,12 +28,16 @@ const sobresActivos = () => (state.data.gastos || []).filter((g) => !g.archivado
  * (por ejemplo, «Súper» o «Despensa» para el súper). Si no hay coincidencia clara,
  * queda como «No estaba planeado»: es mejor que el usuario lo elija a que se cargue mal.
  */
+/** Si la nota dice luz, agua, internet, gas… se marca Servicios. */
+const ES_SERVICIO = /\b(luz|cfe|agua|japac|internet|totalplay|telmex|izzi|megacable|gas|recibo)\b/i;
+
 const PALABRAS_SOBRE = {
   super: /s[uú]per|despensa|mandado|comida|abarrote/i,
   comida_fuera: /restaurante|comida fuera|salidas|cena|antojo/i,
   tiendita: /comida|tiendita|tienda|abarrote|despensa|mandado/i,
   antojos: /antojo|salidas|dulce|caf[eé]/i,
   transporte: /gasolina|transporte|cami[oó]n|uber|didi|taxi|pasaje|auto|carro/i,
+  servicios: /\bluz\b|cfe|\bagua\b|japac|internet|totalplay|telmex|izzi|megacable|\bgas\b|cable|servicio/i,
   entretenimiento: /entretenimiento|salidas|cine|diversi[oó]n/i,
   suscripciones: /suscrip|netflix|spotify|streaming|disney|prime|hbo|max|youtube/i,
   celular: /celular|recarga|tel[eé]fono|plan de datos|telcel|at&t|movistar|bait/i,
@@ -112,8 +116,10 @@ export function dlgGastoDia(pre = {}) {
   let catTocada = !!pre.categoria || !!editando;
   form?.querySelectorAll('[name=categoria]').forEach((r) => r.addEventListener('click', () => { catTocada = true; }));
   form?.querySelector('#f_nota')?.addEventListener('input', (e) => {
-    if (catTocada || !S.esSuplemento(e.target.value)) return;
-    const r = form.querySelector('[name=categoria][value=suplementos]');
+    if (catTocada) return;
+    const t = e.target.value;
+    const cat = S.esSuplemento(t) ? 'suplementos' : ES_SERVICIO.test(t) ? 'servicios' : null;
+    const r = cat && form.querySelector(`[name=categoria][value=${cat}]`);
     if (r && !r.checked) { r.checked = true; sugerir(); }
   });
   form?.querySelectorAll('[name=categoria]').forEach((r) => r.addEventListener('change', sugerir));

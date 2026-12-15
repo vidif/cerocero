@@ -438,14 +438,14 @@ export function planContraReal(data, { desde, hasta, hoy }) {
 /** Categorías del registro rápido: [ícono, nombre]. */
 export const CATEGORIAS_DIA = {
   super: ['🛒', 'Súper'], comida_fuera: ['🍽️', 'Comida fuera / restaurante'], tiendita: ['🏪', 'Tiendita'], antojos: ['🍩', 'Antojos'],
-  transporte: ['🚗', 'Transporte / gasolina'], entretenimiento: ['🎬', 'Entretenimiento'], suscripciones: ['📺', 'Suscripciones'],
+  transporte: ['🚗', 'Transporte / gasolina'], servicios: ['💡', 'Servicios (luz, agua, internet, gas)'], entretenimiento: ['🎬', 'Entretenimiento'], suscripciones: ['📺', 'Suscripciones'],
   celular: ['📱', 'Recarga / celular'], salud: ['💊', 'Salud (consulta, medicinas)'], suplementos: ['🥤', 'Suplementos'], hogar: ['🏠', 'Hogar'], ropa: ['👕', 'Ropa y cuidado personal'],
   regalos: ['🎁', 'Regalos'], mascotas: ['🐾', 'Mascotas'], negocio: ['💼', 'Negocio'], otro: ['✳️', 'Otro'],
 };
 /** Qué gastos planeados pueden ser el «sobre» de cada categoría del día (para sugerirlo). */
 export const SOBRE_SUGERIDO = {
   super: ['alimentacion'], comida_fuera: ['discrecional'], tiendita: ['alimentacion'], antojos: ['discrecional'],
-  transporte: ['transporte'], entretenimiento: ['discrecional'], suscripciones: ['servicios', 'discrecional'], celular: ['servicios'],
+  transporte: ['transporte'], servicios: ['servicios'], entretenimiento: ['discrecional'], suscripciones: ['servicios', 'discrecional'], celular: ['servicios'],
   salud: ['salud'], suplementos: ['suplementos'], hogar: ['vivienda', 'mantenimiento'], ropa: ['discrecional'], regalos: ['discrecional'], mascotas: ['dependientes'], negocio: ['negocio'], otro: [],
 };
 
