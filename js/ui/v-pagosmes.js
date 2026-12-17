@@ -25,11 +25,11 @@ function filaCuota(c) {
     antes: '<span class="pm-est est-omit">Antes de empezar en CERO</span>',
     vencido: '<span class="pm-est est-conf">Vencido · sin confirmar</span>',
     falta: `<span class="pm-est est-pend">${c.fecha === state.hoy ? 'Hoy' : 'Falta'}</span>`,
-  }[c.estado];
+  }[c.estado] + (c.parcial ? `<span class="pm-est est-ok">Abonaste ${money(c.pagadoCon)} · falta ${money(c.resta)}</span>` : '');
   const btn = c.estado === 'vencido' || c.estado === 'falta'
-    ? `<button class="btn xs ${c.estado === 'vencido' ? 'primary' : ''}" data-act="pagar" data-id="${esc(c.debtId)}" data-fecha="${c.fecha}" data-monto="${c.monto}">Pagado</button>`
-    : c.txId ? `<button class="btn xs ghost" data-act="deshacer-pago" data-id="${esc(c.txId)}">Deshacer</button>` : '';
-  const monto = c.estado === 'pagado' && c.pagadoCon !== c.monto ? `${money(c.pagadoCon)}<small>programado ${money(c.monto)}</small>` : money(c.monto);
+    ? `<button class="btn xs ${c.estado === 'vencido' ? 'primary' : ''}" data-act="pagar" data-id="${esc(c.debtId)}" data-fecha="${c.fecha}" data-monto="${c.resta || c.monto}">${c.parcial ? 'Pagar resto' : 'Pagado'}</button>`
+    : c.txId && c.abonos <= 1 ? `<button class="btn xs ghost" data-act="deshacer-pago" data-id="${esc(c.txId)}">Deshacer</button>` : '';
+  const monto = c.estado === 'pagado' && c.pagadoCon !== c.monto ? `${money(c.pagadoCon)}<small>programado ${money(c.monto)}</small>` : c.parcial ? `${money(c.monto)}<small>falta ${money(c.resta)}</small>` : money(c.monto);
   return `<li class="pm-i pm-${c.estado}">
     <div class="pm-d"><b>${Number(c.fecha.slice(8))}</b><small>${diaSem(c.fecha)}</small></div>
     <div class="pm-t"><strong>${esc(c.alias)}</strong>${est}</div>

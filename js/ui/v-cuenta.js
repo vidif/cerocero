@@ -25,7 +25,8 @@ export function aplicarRol() {
 export function resumenDe(data, hoy) {
   const deudas = (data.deudas || []).filter((d) => !d.archivado);
   const pag = E.paidKeys(data);
-  const totalDeuda = deudas.reduce((a, d) => a + (E.debtPendingTotal(d, hoy, pag) || 0), 0);
+  const abonos = E.abonosCuotas(data);
+  const totalDeuda = deudas.reduce((a, d) => a + (E.debtPendingTotal(d, hoy, pag, abonos) || 0), 0);
   let p = null;
   try { p = data.perfil?.fechaInicial ? E.project(data, { escenario: data.perfil.escenario, hoy }) : null; } catch { p = null; }
   return {
@@ -48,12 +49,13 @@ export function avisoCorreoDe(data, hoy, pag = E.paidKeys(data)) {
   const a = data.perfil?.avisos || {};
   if (!a.correo) return { correo: false };
   const desde = E.addDays(hoy, -7), hasta = E.addDays(hoy, 60);
+  const abonos = E.abonosCuotas(data);
   const xs = [];
   for (const d of (data.deudas || []).filter((x) => !x.archivado && !x.simulado)) {
     for (const c of E.debtInstallments(d, desde, hasta)) {
       if (pag.has(`${d.id}|${c.fecha}`)) continue;
       if (data.perfil?.fechaInicial && c.fecha < data.perfil.fechaInicial) continue;
-      xs.push([c.fecha, String(d.alias || 'Pago').slice(0, 22), c.monto]);
+      xs.push([c.fecha, String(d.alias || 'Pago').slice(0, 22), c.monto - (abonos.get(`${d.id}|${c.fecha}`) || 0)]);
     }
   }
   xs.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
@@ -449,7 +451,7 @@ actions['admin-usuario'] = async (b) => {
         ${stat('Deuda pendiente', money(r.totalDeuda), `${r.deudas} deudas`)}
       </div>
       <h3>Deudas</h3>
-      ${deudas.length ? `<ul class="plain">${deudas.map((x) => `<li class="row-between"><span>${esc(x.alias)}<br><span class="tiny">${esc(x.acreedor || '')}</span></span><span class="num">${money(E.debtPendingTotal(x, state.hoy, E.paidKeys(d)) || 0)}</span></li>`).join('')}</ul>` : '<p class="muted">Sin deudas capturadas.</p>'}
+      ${deudas.length ? `<ul class="plain">${deudas.map((x) => `<li class="row-between"><span>${esc(x.alias)}<br><span class="tiny">${esc(x.acreedor || '')}</span></span><span class="num">${money(E.debtPendingTotal(x, state.hoy, E.paidKeys(d), E.abonosCuotas(d)) || 0)}</span></li>`).join('')}</ul>` : '<p class="muted">Sin deudas capturadas.</p>'}
       <h3>Ingresos</h3>
       ${(d.ingresos || []).filter((x) => !x.archivado).map((x) => `<p class="row-between"><span>${esc(x.nombre)} <span class="tiny">· ${esc(E.FRECUENCIAS?.[x.frecuencia] || x.frecuencia)}</span></span><span class="num">${money(x.monto)}</span></p>`).join('') || '<p class="muted">Sin ingresos.</p>'}
       <p class="tiny">Última vez que guardó: ${j.actualizado ? esc(fechaHora(j.actualizado)) : '—'}</p>`;

@@ -51,7 +51,7 @@ function tipoTxt(x) {
 
 function filaDeuda(x) {
   const fin = E.debtEndDate(x);
-  const pend = E.debtPendingTotal(x, state.data.perfil.fechaInicial && state.data.perfil.fechaInicial < state.hoy ? state.data.perfil.fechaInicial : state.hoy, E.paidKeys(state.data));
+  const pend = E.debtPendingTotal(x, state.data.perfil.fechaInicial && state.data.perfil.fechaInicial < state.hoy ? state.data.perfil.fechaInicial : state.hoy, E.paidKeys(state.data), E.abonosCuotas(state.data));
   const prox = E.debtInstallments(x, state.hoy, fin || E.addDays(state.hoy, 400))[0];
   const pago = x.calendario === 'tabla' ? 'Tabla' : `${money(x.cuota)} <small>${esc(freqCorta(x.rec)).toLowerCase()}</small>`;
   const estado = !fin ? pill(x.calendario === 'revolvente' ? 'no baja' : 'sin fin', 'alerta') : pill(`termina ${fdate(fin)}`, 'ok');
@@ -80,14 +80,21 @@ views.deudas = () => {
 
 function detalleDeuda(x) {
   const fin = E.debtEndDate(x);
-  const pend = E.debtPendingTotal(x, state.data.perfil.fechaInicial && state.data.perfil.fechaInicial < state.hoy ? state.data.perfil.fechaInicial : state.hoy, E.paidKeys(state.data));
+  const pend = E.debtPendingTotal(x, state.data.perfil.fechaInicial && state.data.perfil.fechaInicial < state.hoy ? state.data.perfil.fechaInicial : state.hoy, E.paidKeys(state.data), E.abonosCuotas(state.data));
   const desde = state.data.perfil.fechaInicial || state.hoy;
   const todas = E.debtInstallments(x, '1900-01-01', fin || E.addMonthsClamped(state.hoy, 12));
-  const pagadas = new Map((state.data.transacciones || []).filter((t) => t.tipo === 'pago_deuda' && t.debtId === x.id).map((t) => [t.fechaProgramada, t]));
-  const filas = todas.map((c, i) => ({ ...c, numero: i + 1, pago: pagadas.get(c.fecha) || null, previa: c.fecha < desde && !pagadas.get(c.fecha) }))
+  // Pagos de cada cuota: uno o varios abonos. Queda «pagada» cuando se cubre completa.
+  const completas = E.paidKeys(state.data);
+  const porFecha = new Map();
+  for (const t of (state.data.transacciones || []).filter((t) => t.tipo === 'pago_deuda' && t.debtId === x.id).sort((a, b) => (a.fecha < b.fecha ? -1 : 1))) {
+    const prev = porFecha.get(t.fechaProgramada);
+    porFecha.set(t.fechaProgramada, { monto: (prev?.monto || 0) + t.monto, fecha: t.fecha, recargo: (Number(prev?.recargo) || 0) + (Number(t.recargo) || 0) || undefined, abonos: (prev?.abonos || 0) + 1 });
+  }
+  const pagadas = new Map([...porFecha].filter(([f]) => completas.has(`${x.id}|${f}`)));
+  const filas = todas.map((c, i) => ({ ...c, numero: i + 1, pago: pagadas.get(c.fecha) || null, abonado: !pagadas.get(c.fecha) ? porFecha.get(c.fecha)?.monto || 0 : 0, previa: c.fecha < desde && !porFecha.get(c.fecha) }))
     .filter((c) => c.fecha >= desde || c.pago || (c.previa && E.daysBetween(c.fecha, desde) <= 62));
   const faltan = filas.filter((c) => !c.pago && !c.previa);
-  const totalFaltan = faltan.reduce((a, c) => a + c.monto, 0);
+  const totalFaltan = faltan.reduce((a, c) => a + c.monto - c.abonado, 0);
   const filaPago = (c) => {
     if (c.previa) {
       return `<li class="pl-previa"><div><strong>${fdate(c.fecha, true)}</strong><small>Pago ${c.numero}${fin ? ` de ${todas.length}` : ''} · antes de que registraras tu dinero (${fdate(desde)}): se toma como ya pagado y no se suma a lo que falta</small></div><span class="amount">${money(c.monto)}</span><button class="btn sm" data-act="pagar" data-id="${esc(x.id)}" data-fecha="${c.fecha}" data-monto="${c.monto}">Pagado</button></li>`;
@@ -95,9 +102,9 @@ function detalleDeuda(x) {
     const n = E.daysBetween(state.hoy, c.fecha);
     const cuando = c.pago ? `pagaste ${money(c.pago.monto)} el ${fdate(c.pago.fecha)}${Number.isInteger(c.pago.recargo) && c.pago.recargo > 0 ? ` (incluye ${money(c.pago.recargo)} de recargo)` : ''}` : n === 0 ? 'vence hoy' : n === 1 ? 'mañana' : n > 1 ? `faltan ${n} días` : `venció hace ${-n} ${-n === 1 ? 'día' : 'días'}`;
     const est = c.pago ? 'pagado' : n < 0 ? 'vencido' : n <= 3 ? 'pronto' : '';
-    const notaRec = !c.pago && c.recargo ? ` · <span class="danger-t">incluye ${money(c.recargo)} de recargo</span>` : '';
+    const notaRec = (!c.pago && c.abonado ? ` · <span class="abono-nota">abonaste ${money(c.abonado)}, te falta ${money(c.monto - c.abonado)}</span>` : '') + (!c.pago && c.recargo ? ` · <span class="danger-t">incluye ${money(c.recargo)} de recargo</span>` : '');
     const botonRec = !c.pago && x.calendario !== 'revolvente' && (est === 'vencido' || c.recargo) ? ` · <button type="button" class="link" data-act="recargo-cuota" data-id="${esc(x.id)}" data-fecha="${c.fecha}">${c.recargo ? 'Cambiar recargo' : '+ Agregar recargo'}</button>` : '';
-    return `<li class="pl-${est}"><div><strong>${fdate(c.fecha, true)}</strong><small>Pago ${c.numero}${fin ? ` de ${todas.length}` : ''} · ${cuando}${notaRec}${botonRec}</small></div><span class="amount">${money(c.monto)}</span>${c.pago ? pill('Pagado', 'ok') : `<button class="btn sm ${est === 'vencido' || est === 'pronto' ? 'primary' : ''}" data-act="pagar" data-id="${esc(x.id)}" data-fecha="${c.fecha}" data-monto="${c.monto}">Pagado</button>`}</li>`;
+    return `<li class="pl-${est}"><div><strong>${fdate(c.fecha, true)}</strong><small>Pago ${c.numero}${fin ? ` de ${todas.length}` : ''} · ${cuando}${notaRec}${botonRec}</small></div><span class="amount">${money(c.monto)}</span>${c.pago ? pill('Pagado', 'ok') : `<button class="btn sm ${est === 'vencido' || est === 'pronto' ? 'primary' : ''}" data-act="pagar" data-id="${esc(x.id)}" data-fecha="${c.fecha}" data-monto="${c.monto - c.abonado}">${c.abonado ? 'Pagar el resto' : 'Pagado'}</button>`}</li>`;
   };
   const pagos = (state.data.transacciones || []).filter((t) => t.tipo === 'pago_deuda' && t.debtId === x.id).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
   let rev = '';
@@ -219,11 +226,22 @@ actions['editar-deuda'] = (b) => dlgDeuda(findDebt(b.dataset.id));
 
 function dlgPago(debt, fechaProg, montoProg) {
   const fechaDef = fechaProg <= state.hoy ? fechaProg : state.hoy;
+  // Cuánto es la cuota completa y cuánto ya abonaste: lo que pagues de menos queda como abono.
+  const cuota = E.debtInstallments(debt, fechaProg, fechaProg)[0]?.monto ?? montoProg;
+  const yaAbonado = E.abonosCuotas(state.data).get(`${debt.id}|${fechaProg}`) || 0;
+  const falta = Math.max(0, cuota - yaAbonado) || montoProg;
   openDialog(`Registrar pago · ${debt.alias}`, `
-    <p class="small muted">Cuota programada para el ${fdate(fechaProg, true)} por ${money(montoProg)}. Si pagaste otra cantidad u otro día, escríbelo: tu plan se ajusta.</p>
-    ${field({ name: 'monto', label: 'Monto que pagaste', type: 'money', value: montoProg, required: true })}
+    <p class="small muted">${yaAbonado
+      ? `Pago del ${fdate(fechaProg, true)} por ${money(cuota)}. Ya abonaste ${money(yaAbonado)}; <strong>te falta ${money(falta)}</strong>.`
+      : `Cuota programada para el ${fdate(fechaProg, true)} por ${money(cuota)}. Si pagaste otra cantidad u otro día, escríbelo: tu plan se ajusta.`}</p>
+    ${field({ name: 'monto', label: 'Monto que pagaste', type: 'money', value: falta, required: true })}
+    <fieldset class="field abono-op" id="abono-op" hidden>
+      <legend>Pagaste menos de ${money(falta)}. ¿Cómo lo registramos?</legend>
+      <label class="radio"><input type="radio" name="tipoPago" value="abono" checked> <span><strong>Es un abono</strong>: todavía me falta pagar el resto en su fecha</span></label>
+      <label class="radio"><input type="radio" name="tipoPago" value="completo"> <span><strong>Con esto quedó pagado</strong> (me hicieron descuento o ya no debo más de esta cuota)</span></label>
+    </fieldset>
     ${field({ name: 'fecha', label: 'Fecha en que pagaste', type: 'date', value: fechaDef, required: true })}
-    ${debt.calendario === 'revolvente' ? '' : field({ name: 'recargo', label: 'De ese monto, ¿cuánto fue recargo o moratorio? (opcional)', type: 'money', value: E.recargoDe(debt, fechaProg) || '', help: 'Solo si te cobraron por pagar tarde. Así sabes cuánto te costó el atraso de este pago.' })}
+    ${debt.calendario === 'revolvente' ? '' : field({ name: 'recargo', label: 'De ese monto, ¿cuánto fue recargo o moratorio? (opcional)', type: 'money', value: E.recargoDe(debt, fechaProg) || '', help: 'Solo si te cobraron de más por pagar tarde.' })}
   `, (fd, errs) => {
     const monto = rMoney(fd, 'monto', errs, { required: true });
     if (monto === 0) errs.monto = 'Debe ser mayor a 0.';
@@ -232,9 +250,19 @@ function dlgPago(debt, fechaProg, montoProg) {
     const fecha = rDate(fd, 'fecha', errs, true);
     if (fecha && fecha > state.hoy) errs.fecha = 'Solo se registran pagos ya hechos.';
     if (Object.keys(errs).length) return false;
-    state.data.transacciones.push({ id: S.uid('pag'), tipo: 'pago_deuda', debtId: debt.id, fechaProgramada: fechaProg, fecha, monto, ...(recargo ? { recargo } : {}), nota: debt.alias, creado: nowISO(), version: 1 });
-    commit('pago_deuda', { debtId: debt.id, fechaProg, monto });
-  }, { submitLabel: 'Registrar pago' });
+    const parcial = monto < falta && fd.get('tipoPago') !== 'completo';
+    state.data.transacciones.push({ id: S.uid('pag'), tipo: 'pago_deuda', debtId: debt.id, fechaProgramada: fechaProg, fecha, monto, ...(recargo ? { recargo } : {}), ...(parcial ? { parcial: true } : {}), nota: debt.alias, creado: nowISO(), version: 1 });
+    commit('pago_deuda', { debtId: debt.id, fechaProg, monto, mensaje: parcial ? `abono guardado, te falta ${money(falta - monto)} de ${debt.alias}` : undefined });
+  }, {
+    submitLabel: 'Registrar pago',
+    onReady: (form) => {
+      const inp = form.querySelector('[name=monto]');
+      const op = form.querySelector('#abono-op');
+      const revisar = () => { const v = E.toCents(inp.value); op.hidden = !(Number.isInteger(v) && v > 0 && v < falta); };
+      inp?.addEventListener('input', revisar);
+      revisar();
+    },
+  });
 }
 
 /** Recargo o moratorio de una cuota en particular (las demás quedan igual). */

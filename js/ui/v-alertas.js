@@ -28,7 +28,7 @@ function fila(a) {
     <div class="al-date"><b>${Number(a.fecha.slice(8))}</b><small>${fdate(a.fecha).split(' ')[1]}</small></div>
     <div class="al-txt"><p class="al-t">${esc(a.alias)} ${tono ? pill(cuando(a), tono) : `<span class="muted small">${cuando(a)}</span>`}</p>
       <p class="al-s">${a.nivel === 'vencido' ? `Si no lo has pagado, págalo hoy${a.recargo ? `: el recargo es de ${money(a.recargo)}` : ' para evitar recargos'}. Si ya lo pagaste, confírmalo.` : a.alcanza === false ? '<span class="danger-t">Ese día no te alcanza el dinero: revisa tu reto para juntarlo o mueve gastos.</span>' : a.recargo ? `Recargo si se atrasa: ${money(a.recargo)}.` : 'Con tu proyección, ese día te alcanza.'}</p></div>
-    <div class="al-r"><span class="amount">${money(a.monto)}</span>
+    <div class="al-r"><span class="amount">${money(a.monto)}${a.abonado ? `<small class="abono-nota">abonaste ${money(a.abonado)} de ${money(a.total)}</small>` : ''}</span>
       <span class="al-b"><button class="btn xs ${a.nivel === 'vencido' || a.nivel === 'hoy' ? 'primary' : ''}" data-act="pagar" data-id="${esc(a.debtId)}" data-fecha="${a.fecha}" data-monto="${a.monto}">Pagado</button>
       ${a.nivel !== 'vencido' ? `<a class="btn xs ghost" href="${esc(googleCalendarLink(a))}" target="_blank" rel="noopener" aria-label="Agregar a Google Calendar">${icon('calendar', 14)}</a>` : ''}</span></div>
   </li>`;
@@ -42,7 +42,7 @@ function siguiente(al) {
   return `<section class="card next-pay ${urgente ? 'urgente' : ''}" aria-label="Tu próximo pago">
     <p class="eyebrow">${a.nivel === 'vencido' ? 'Pago vencido' : 'Tu próximo pago'}</p>
     <div class="row-between"><div><p class="np-name">${esc(a.alias)}</p><p class="np-when">${fdate(a.fecha, true)} · <strong>${cuando(a)}</strong></p></div>
-      <p class="np-amount">${money(a.monto)}</p></div>
+      <p class="np-amount">${money(a.monto)}${a.abonado ? `<small class="abono-nota">te falta · ya abonaste ${money(a.abonado)}</small>` : ''}</p></div>
     ${a.alcanza === false ? '<p class="small danger-t">Ese día no te alcanza el dinero.</p>' : a.recargo ? `<p class="small muted">Si se atrasa, el recargo es de ${money(a.recargo)}.</p>` : ''}
     <button class="btn primary block" data-act="pagar" data-id="${esc(a.debtId)}" data-fecha="${a.fecha}" data-monto="${a.monto}">Ya lo pagué</button>
   </section>`;
@@ -236,9 +236,10 @@ actions['aviso-correo'] = () => {
 actions['descargar-ics'] = async () => {
   const fin = E.addMonthsClamped(state.hoy, 12);
   const pagadas = E.paidKeys(state.data);
+  const abonos = E.abonosCuotas(state.data);
   const pagos = [];
   for (const d of state.data.deudas.filter((x) => !x.archivado)) {
-    for (const c of E.debtInstallments(d, state.hoy, fin)) if (!pagadas.has(`${d.id}|${c.fecha}`)) pagos.push({ debtId: d.id, alias: d.alias, fecha: c.fecha, monto: c.monto, recargo: d.recargo || null });
+    for (const c of E.debtInstallments(d, state.hoy, fin)) if (!pagadas.has(`${d.id}|${c.fecha}`)) pagos.push({ debtId: d.id, alias: d.alias, fecha: c.fecha, monto: c.monto - (abonos.get(`${d.id}|${c.fecha}`) || 0), recargo: d.recargo || null });
   }
   if (!pagos.length) { await notify('No hay pagos próximos para agregar.'); return; }
   const ics = buildICS(pagos.slice(0, 500), { anticipacion: avisosCfg().anticipacion, stamp: new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z' });

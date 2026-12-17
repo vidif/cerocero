@@ -283,11 +283,12 @@ export function debtEndDate(debt) {
 }
 
 /** Suma de cuotas pendientes desde `desde`. Es lo que falta PAGAR, no el capital. */
-export function debtPendingTotal(debt, desde, pagadas = null) {
+export function debtPendingTotal(debt, desde, pagadas = null, abonos = null) {
   const fin = debtEndDate(debt);
   if (!fin) return null;
-  // Las cuotas que ya marcaste como pagadas no cuentan como pendientes.
-  return debtInstallments(debt, desde, fin).filter((c) => !pagadas || !pagadas.has(`${debt.id}|${c.fecha}`)).reduce((a, c) => a + c.monto, 0);
+  // Las cuotas que ya marcaste como pagadas no cuentan como pendientes; los abonos parciales se descuentan.
+  return debtInstallments(debt, desde, fin).filter((c) => !pagadas || !pagadas.has(`${debt.id}|${c.fecha}`))
+    .reduce((a, c) => a + c.monto - Math.min(c.monto, abonos?.get(`${debt.id}|${c.fecha}`) || 0), 0);
 }
 
 /** Monto del presupuesto según nivel, nunca debajo del mínimo protegido. */
@@ -626,9 +627,45 @@ export function impactoGastosDia(data, { escenario = 'conservador', hoy, desde, 
   };
 }
 
-/** Claves "deuda|fecha programada" de las cuotas que ya registraste como pagadas. */
+/**
+ * Claves "deuda|fecha programada" de las cuotas que ya quedaron pagadas.
+ * Un abono parcial (parcial: true) no la da por pagada hasta que la suma de abonos cubre la cuota.
+ */
 export function paidKeys(data) {
-  return new Set((data.transacciones || []).filter((t) => t.tipo === 'pago_deuda' && t.debtId && t.fechaProgramada).map((t) => `${t.debtId}|${t.fechaProgramada}`));
+  const out = new Set();
+  const parciales = new Map();
+  for (const t of (data.transacciones || [])) {
+    if (t.tipo !== 'pago_deuda' || !t.debtId || !t.fechaProgramada) continue;
+    const k = `${t.debtId}|${t.fechaProgramada}`;
+    if (t.parcial) parciales.set(k, (parciales.get(k) || 0) + (Number(t.monto) || 0));
+    else out.add(k);
+  }
+  for (const [k, ab] of parciales) {
+    if (out.has(k)) continue;
+    const c = cuotaDe(data, k);
+    if (!c || ab >= c.monto) out.add(k);
+  }
+  return out;
+}
+
+/** La cuota programada de una clave "deuda|fecha" (o null si ya no existe en el calendario). */
+function cuotaDe(data, k) {
+  const i = k.lastIndexOf('|');
+  const d = (data.deudas || []).find((x) => x.id === k.slice(0, i));
+  const f = k.slice(i + 1);
+  return d ? debtInstallments(d, f, f)[0] || null : null;
+}
+
+/** Abonos parciales de cuotas que todavía no quedan pagadas: clave → monto abonado. */
+export function abonosCuotas(data) {
+  const pagadas = paidKeys(data);
+  const out = new Map();
+  for (const t of (data.transacciones || [])) {
+    if (t.tipo !== 'pago_deuda' || !t.parcial || !t.debtId || !t.fechaProgramada) continue;
+    const k = `${t.debtId}|${t.fechaProgramada}`;
+    if (!pagadas.has(k)) out.set(k, (out.get(k) || 0) + (Number(t.monto) || 0));
+  }
+  return out;
 }
 
 /**
@@ -638,10 +675,13 @@ export function pendingPayments(data, hoy) {
   const desde = data.perfil.fechaInicial;
   if (!isValidISO(desde) || !isValidISO(hoy) || hoy < desde) return [];
   const pagadas = paidKeys(data);
+  const abonos = abonosCuotas(data);
   const out = [];
   for (const d of (data.deudas || []).filter((x) => !x.archivado && !x.simulado)) {
     for (const c of debtInstallments(d, desde, hoy)) {
-      if (!pagadas.has(`${d.id}|${c.fecha}`)) out.push({ debtId: d.id, alias: d.alias, fecha: c.fecha, monto: c.monto, vencida: c.fecha < hoy });
+      const k = `${d.id}|${c.fecha}`;
+      const ab = abonos.get(k) || 0;
+      if (!pagadas.has(k)) out.push({ debtId: d.id, alias: d.alias, fecha: c.fecha, monto: c.monto - ab, total: c.monto, abonado: ab, vencida: c.fecha < hoy });
     }
   }
   return out.sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
@@ -657,10 +697,13 @@ export function buildEvents(data, desde, hasta, escenario) {
   const nivel = data.perfil.nivelPresupuesto || 'habitual';
 
   const pagadas = paidKeys(data);
+  const abonos = abonosCuotas(data);
   for (const d of (data.deudas || []).filter(activo)) {
     for (const c of debtInstallments(d, desde, hasta)) {
-      if (pagadas.has(`${d.id}|${c.fecha}`)) continue; // ya registrado como pago real
-      ev.push({ fecha: c.fecha, monto: -c.monto, tipo: 'deuda', refId: d.id, etiqueta: `Pago ${d.alias}` });
+      const k = `${d.id}|${c.fecha}`;
+      if (pagadas.has(k)) continue; // ya registrado como pago real
+      const ab = abonos.get(k) || 0; // si abonaste parte, solo falta el resto (el abono ya salió de tu dinero)
+      ev.push({ fecha: c.fecha, monto: -(c.monto - ab), tipo: 'deuda', refId: d.id, etiqueta: ab ? `Pago ${d.alias} (resto)` : `Pago ${d.alias}`, ...(ab ? { abonado: ab } : {}) });
     }
   }
   for (const i of (data.ingresos || []).filter(activo)) {
@@ -845,7 +888,8 @@ export function project(data, { escenario = 'conservador', hoy, extender = false
 
   const potenciales = (data.ingresos || []).filter((i) => activo(i) && !(CERTEZAS_POR_ESCENARIO[escenario] || []).includes(i.certeza));
   const pagadasR = paidKeys(data);
-  const deudaPendiente = deudas.reduce((a, d) => a + (debtPendingTotal(d, hoy, pagadasR) || 0), 0);
+  const abonosR = abonosCuotas(data);
+  const deudaPendiente = deudas.reduce((a, d) => a + (debtPendingTotal(d, hoy, pagadasR, abonosR) || 0), 0);
   const capitalRegistrado = deudas.reduce((a, d) => a + (Number.isInteger(d.saldoCapital) ? d.saldoCapital : 0), 0);
 
   if (hoy > inicio && daysBetween(inicio, hoy) > 7) advertencias.push(`Tu saldo se registró el ${inicio}. Concilia tu saldo real para que la proyección siga siendo confiable.`);
@@ -1019,7 +1063,7 @@ export function sectionTotals(data, hoy, periodo = '30d') {
   const deudas = (data.deudas || []).filter(activo);
   const dItems = deudas.map((d) => {
     const raw = debtInstallments(d, r.desde, r.hasta).reduce((a, c) => a + c.monto, 0);
-    return { id: d.id, etiqueta: d.alias, tipo: d.tipo, monto: div(raw, r.divisor), raw, pendiente: debtPendingTotal(d, hoy, paidKeys(data)), fin: debtEndDate(d), capital: Number.isInteger(d.saldoCapital) ? d.saldoCapital : null };
+    return { id: d.id, etiqueta: d.alias, tipo: d.tipo, monto: div(raw, r.divisor), raw, pendiente: debtPendingTotal(d, hoy, paidKeys(data), abonosCuotas(data)), fin: debtEndDate(d), capital: Number.isInteger(d.saldoCapital) ? d.saldoCapital : null };
   }).sort((a, b) => b.monto - a.monto);
   const pendientes = dItems.map((x) => x.pendiente);
   const deudasRes = {
@@ -1395,8 +1439,16 @@ export function reconocimientos(data, hoy) {
   const ini = data.perfil?.fechaInicial || null;
   const txs = data.transacciones || [];
   const pagos = txs.filter((t) => t.tipo === 'pago_deuda' && t.debtId);
-  const pagoDe = new Map(pagos.filter((t) => t.fechaProgramada).map((t) => [`${t.debtId}|${t.fechaProgramada}`, t]));
-  const aTiempo = pagos.filter((t) => t.fechaProgramada && t.fecha && t.fecha <= t.fechaProgramada);
+  // Una cuota cuenta como pagada cuando se cubrió completa (con uno o varios abonos); su fecha es la del último abono.
+  const completas = paidKeys(data);
+  const pagoDe = new Map();
+  for (const t of pagos.filter((x) => x.fechaProgramada).sort((a, b) => (a.fecha < b.fecha ? -1 : 1))) {
+    const k = `${t.debtId}|${t.fechaProgramada}`;
+    if (!completas.has(k)) continue;
+    const prev = pagoDe.get(k);
+    pagoDe.set(k, { ...t, recargo: (Number(prev?.recargo) || 0) + (Number(t.recargo) || 0) });
+  }
+  const aTiempo = [...pagoDe.values()].filter((t) => t.fecha && t.fecha <= t.fechaProgramada);
   const antes = aTiempo.filter((t) => t.fecha < t.fechaProgramada);
   const deudas = (data.deudas || []).filter((d) => !d.simulado);
   const lista = [];
@@ -1539,6 +1591,7 @@ export function paymentAlerts(data, proj, { hoy, anticipacion = 3, horizonteDias
     out.push({ ...v, dias: daysBetween(hoy, v.fecha), nivel: v.fecha < hoy ? 'vencido' : 'hoy', recargo: Number.isInteger(d?.recargo) ? d.recargo : null });
   }
   const pagadas = paidKeys(data);
+  const abonos = abonosCuotas(data);
   const hasta = addDays(hoy, Math.max(horizonteDias, anticipacion));
   const desde = addDays(hoy, 1);
   const porDia = new Map((proj?.dias || []).map((x) => [x.fecha, x]));
@@ -1546,7 +1599,8 @@ export function paymentAlerts(data, proj, { hoy, anticipacion = 3, horizonteDias
     for (const c of debtInstallments(d, desde, hasta)) {
       if (pagadas.has(`${d.id}|${c.fecha}`)) continue;
       const dias = daysBetween(hoy, c.fecha);
-      out.push({ debtId: d.id, alias: d.alias, fecha: c.fecha, monto: c.monto, dias, nivel: dias <= anticipacion ? 'pronto' : 'proximo', recargo: Number.isInteger(d.recargo) ? d.recargo : null });
+      const ab = abonos.get(`${d.id}|${c.fecha}`) || 0;
+      out.push({ debtId: d.id, alias: d.alias, fecha: c.fecha, monto: c.monto - ab, total: c.monto, abonado: ab, dias, nivel: dias <= anticipacion ? 'pronto' : 'proximo', recargo: Number.isInteger(d.recargo) ? d.recargo : null });
     }
   }
   const orden = { vencido: 0, hoy: 1, pronto: 2, proximo: 3 };
@@ -1567,7 +1621,9 @@ export function estadoMesDeudas(data, hoy, mes) {
   const desde = (mes && /^\d{4}-\d{2}$/.test(mes) ? mes : hoy.slice(0, 7)) + '-01';
   const hasta = addDays(addMonthsClamped(desde, 1, 1), -1);
   const txs = (data.transacciones || []).filter((t) => t.tipo === 'pago_deuda' && t.debtId && Number.isInteger(t.monto));
-  const porClave = new Map(txs.filter((t) => t.fechaProgramada).map((t) => [`${t.debtId}|${t.fechaProgramada}`, t]));
+  const porClave = new Map(); // clave → pagos de esa cuota (uno o varios abonos)
+  for (const t of txs) if (t.fechaProgramada) { const k = `${t.debtId}|${t.fechaProgramada}`; porClave.set(k, [...(porClave.get(k) || []), t]); }
+  const completas = paidKeys(data);
   const ini = data.perfil?.fechaInicial;
   const cuotas = [], extras = [], deudas = [];
   const tot = { programado: 0, pagado: 0, vencido: 0, pendiente: 0, extra: 0, quedaFinal: 0, quedaInicio: 0 };
@@ -1576,14 +1632,22 @@ export function estadoMesDeudas(data, hoy, mes) {
     const mesC = debtInstallments(d, desde, hasta);
     const fila = { debtId: d.id, alias: d.alias, cuotas: 0, programado: 0, pagado: 0, vencido: 0, pendiente: 0, quedaFinal: 0, quedaInicio: 0, termina: !!(fin && fin >= desde && fin <= hasta), fin };
     for (const c of mesC) {
-      const t = porClave.get(`${d.id}|${c.fecha}`);
-      const estado = t ? 'pagado' : c.fecha < hoy && (!ini || c.fecha >= ini) ? 'vencido' : c.fecha < hoy ? 'antes' : 'falta';
-      const item = { debtId: d.id, alias: d.alias, fecha: c.fecha, monto: c.monto, estado, pagadoCon: t ? t.monto : 0, pagadoEl: t?.fecha || null, txId: t?.id || null };
+      const k = `${d.id}|${c.fecha}`;
+      const ts = porClave.get(k) || [];
+      const pagada = completas.has(k);
+      const abonado = ts.reduce((a, t) => a + t.monto, 0);
+      const ultimo = ts.slice().sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).pop() || null;
+      const estado = pagada ? 'pagado' : c.fecha < hoy && (!ini || c.fecha >= ini) ? 'vencido' : c.fecha < hoy && !ts.length ? 'antes' : 'falta';
+      const resta = pagada ? 0 : Math.max(0, c.monto - abonado);
+      const item = { debtId: d.id, alias: d.alias, fecha: c.fecha, monto: c.monto, estado, pagadoCon: abonado, pagadoEl: ultimo?.fecha || null, txId: ultimo?.id || null, abonos: ts.length, resta, parcial: !pagada && abonado > 0 };
       cuotas.push(item);
       fila.cuotas += 1; fila.programado += c.monto;
-      if (estado === 'pagado' || estado === 'antes') fila.pagado += t ? t.monto : c.monto;
-      else if (estado === 'vencido') fila.vencido += c.monto;
-      else fila.pendiente += c.monto;
+      if (estado === 'pagado') fila.pagado += abonado;
+      else if (estado === 'antes') fila.pagado += c.monto;
+      else {
+        fila.pagado += abonado;
+        if (estado === 'vencido') fila.vencido += resta; else fila.pendiente += resta;
+      }
     }
     for (const t of txs) {
       if (t.debtId !== d.id || t.fecha < desde || t.fecha > hasta) continue;
@@ -1594,7 +1658,7 @@ export function estadoMesDeudas(data, hoy, mes) {
     }
     if (fin) {
       const despues = fin > hasta ? debtInstallments(d, addDays(hasta, 1), fin) : [];
-      fila.quedaFinal = despues.filter((c) => !porClave.has(`${d.id}|${c.fecha}`)).reduce((a, c) => a + c.monto, 0) + fila.vencido;
+      fila.quedaFinal = despues.filter((c) => !completas.has(`${d.id}|${c.fecha}`)).reduce((a, c) => a + c.monto - (porClave.get(`${d.id}|${c.fecha}`) || []).reduce((x, t) => x + t.monto, 0), 0) + fila.vencido;
       fila.quedaInicio = fila.quedaFinal + fila.pagado + fila.pendiente;
     }
     if (fila.cuotas || fila.quedaFinal) deudas.push(fila);

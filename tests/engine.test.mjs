@@ -715,3 +715,28 @@ test('reconocimientos: puntual, meses sin recargos, racha, liquidada, consciente
   assert.equal(r2.find((x) => x.id === 'sin_recargos').valor, 1);
   assert.equal(r2.find((x) => x.id === 'racha').valor, 0);
 });
+
+test('abonos parciales: la cuota sigue pendiente por el resto hasta cubrirse', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.perfil.fechaInicial = '2026-12-01'; d.perfil.saldoInicial = 1000000;
+  d.deudas.push({ id: 'd1', alias: 'Coppel', calendario: 'recurrente', cuota: 100000, rec: { freq: 'mensual', inicio: '2026-12-20', veces: 2 } });
+  d.transacciones.push({ id: 'a1', tipo: 'pago_deuda', debtId: 'd1', fechaProgramada: '2026-12-20', fecha: '2026-12-10', monto: 40000, parcial: true });
+  assert.equal(E2.paidKeys(d).has('d1|2026-12-20'), false, 'un abono no la da por pagada');
+  assert.equal(E2.abonosCuotas(d).get('d1|2026-12-20'), 40000);
+  const al = E2.paymentAlerts(d, null, { hoy: '2026-12-15' }).find((x) => x.fecha === '2026-12-20');
+  assert.equal(al.monto, 60000); assert.equal(al.abonado, 40000);
+  const p = E2.project(d, { hoy: '2026-12-15', escenario: 'conservador' });
+  const ev = p.dias.find((x) => x.fecha === '2026-12-20').eventos.find((e) => e.tipo === 'deuda');
+  assert.equal(ev.monto, -60000, 'en la proyección solo resta lo que falta');
+  assert.equal(E2.debtPendingTotal(d.deudas[0], '2026-12-15', E2.paidKeys(d), E2.abonosCuotas(d)), 160000);
+  const m = E2.estadoMesDeudas(d, '2026-12-15', '2026-12');
+  assert.equal(m.pagado + m.vencido + m.pendiente, m.programado, 'el mes cuadra con abonos');
+  assert.equal(m.cuotas[0].parcial, true); assert.equal(m.cuotas[0].resta, 60000);
+  d.transacciones.push({ id: 'a2', tipo: 'pago_deuda', debtId: 'd1', fechaProgramada: '2026-12-20', fecha: '2026-12-19', monto: 60000, parcial: true });
+  assert.equal(E2.paidKeys(d).has('d1|2026-12-20'), true, 'con el resto queda pagada');
+  // Un pago menor sin marcar como abono (pago normal) la da por pagada, como antes.
+  d.transacciones.push({ id: 'b1', tipo: 'pago_deuda', debtId: 'd1', fechaProgramada: '2027-01-20', fecha: '2026-12-19', monto: 90000 });
+  assert.equal(E2.paidKeys(d).has('d1|2027-01-20'), true);
+});
