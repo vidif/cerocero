@@ -52,7 +52,7 @@ const PALABRAS_SOBRE = {
 function sobreSugerido(cat) {
   const re = PALABRAS_SOBRE[cat];
   if (!re) return '';
-  const g = sobresActivos().find((x) => re.test(x.nombre || ''));
+  const g = sobresActivos().filter((x) => E.controlDe(state.data, x) === 'sobre').find((x) => re.test(x.nombre || ''));
   return g?.id || '';
 }
 
@@ -62,7 +62,8 @@ export function dlgGastoDia(pre = {}) {
   const editando = pre.id ? state.data.transacciones.find((x) => x.id === pre.id && x.tipo === 'gasto_dia') : null;
   if (editando) pre = { ...editando };
   const cat0 = pre.categoria || ultimaCat();
-  const opcionesSobre = sobresActivos().map((g) => {
+  // Solo presupuestos que se van gastando (súper, gasolina…). Los pagos fijos como la renta se confirman en Gastos, no aquí.
+  const opcionesSobre = sobresActivos().filter((g) => E.controlDe(state.data, g) === 'sobre' || g.id === editando?.gastoId).map((g) => {
     const st = E.estadoSobre(state.data, g, state.hoy);
     return `<option value="${esc(g.id)}">${esc(g.nombre)} · ${st.ventana ? (st.queda >= 0 ? `te quedan ${money(st.queda)} hasta el ${fdate(st.ventana.hasta)}` : `te pasaste ${money(-st.queda)}`) : 'ya terminó'}</option>`;
   }).join('');

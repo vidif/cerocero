@@ -27,6 +27,7 @@ function fila(x) {
     <div class="hi-t"><strong>${esc(x.nombre)}</strong><small>${etiqueta} · ${esc(x.categoria)}${x.detalle ? ` · ${esc(x.detalle)}` : ''}${x.recargo ? ` · incluye ${money(x.recargo)} de recargo` : ''}</small></div>
     <span class="hi-m num">${money(x.monto)}</span>
     ${x.tipo === 'dia' ? `<button class="btn xs ghost" ${editar} aria-label="Editar">Editar</button>` : ''}
+    ${x.duplicado ? `<div class="hi-dup">⚠️ Parece repetido: ya confirmaste <strong>${esc(x.duplicado.nombre)}</strong> por ${money(x.monto)} el ${fdate(x.duplicado.fecha)}, así que se está contando dos veces. <button class="btn xs" data-act="borrar-gasto-dia" data-id="${esc(x.id)}">Borrar este gasto del día</button></div>` : ''}
   </li>`;
 }
 
@@ -41,6 +42,7 @@ views.historial = () => {
   const maxCat = Math.max(1, ...cats.map((c) => c.total));
   const chips = Array.from({ length: 7 }, (_, i) => mesMas(state.hoy.slice(0, 7), i - 5));
   const esHoy = mes === state.hoy.slice(0, 7);
+  const dups = h.items.filter((x) => x.duplicado);
   return `
     ${pageHead({ crumb: 'Mi dinero', title: 'Historial de gastos', sub: 'Todo lo que gastaste cada mes, día por día: tus gastos fijos confirmados y tus gastos del día.' })}
     ${tabsDe('historial')}
@@ -60,6 +62,7 @@ views.historial = () => {
         ${state.histDeudas ? `<div><span>+ Pagos de deudas</span><span class="num">${money(h.deudas)}</span></div>` : ''}
         <div class="cuadre-t"><span>= Total de ${nombreMes(mes)}</span><span class="num">${money(h.total)}</span></div>
       </div>
+      ${dups.length ? `<p class="mes-ajuste warn">⚠️ ${dups.length === 1 ? 'Hay un gasto que parece repetido' : `Hay ${dups.length} gastos que parecen repetidos`} (${money(dups.reduce((a, x) => a + x.monto, 0))}). Revísalo abajo en Día por día.</p>` : ''}
       <label class="check hi-deudas"><input type="checkbox" data-act="hist-deudas" ${state.histDeudas ? 'checked' : ''}> <span>Incluir pagos de deudas</span></label>
     </section>
 

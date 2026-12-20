@@ -780,3 +780,18 @@ test('Renta tiene su propio rubro: se migra una sola vez desde Servicios o Vivie
   m.gastos.find((g) => g.id === 'r').categoria = 'renta';
   assert.equal(E2.historialGastos(m, '2026-12').categorias[0].categoria, 'Renta');
 });
+
+test('historial marca como posible duplicado un gasto del día igual a un gasto fijo confirmado', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.gastos.push({ id: 'r', nombre: 'Renta', categoria: 'renta', habitual: 340000, minimo: 340000, rec: { freq: 'mensual', inicio: '2026-12-15' } });
+  d.transacciones.push(
+    { id: 'gd', tipo: 'gasto_dia', fecha: '2026-12-16', monto: 340000, categoria: 'servicios', gastoId: 'r' },
+    { id: 'gr', tipo: 'gasto_real', gastoId: 'r', fechaProgramada: '2026-12-15', fecha: '2026-12-17', monto: 340000 },
+  );
+  const h = E2.historialGastos(d, '2026-12');
+  assert.equal(h.items.find((x) => x.id === 'gd').duplicado.id, 'gr');
+  assert.equal(h.items.find((x) => x.id === 'gr').duplicado, undefined);
+  assert.equal(E2.controlDe(d, d.gastos[0]), 'confirmar', 'la renta siempre se confirma');
+});

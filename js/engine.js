@@ -353,6 +353,7 @@ export function resolucionesGasto(data) {
  */
 export function controlDe(data, g) {
   if (g.control === 'confirmar' || g.control === 'sobre') return g.control;
+  if (g.categoria === 'renta') return 'confirmar'; // la renta es un pago fijo: se confirma, no se va gastando
   if (['alimentacion', 'transporte', 'discrecional'].includes(g.categoria)) return 'sobre';
   if ((data.transacciones || []).some((t) => t.tipo === 'gasto_dia' && t.gastoId === g.id)) return 'sobre';
   return 'confirmar';
@@ -1453,6 +1454,14 @@ export function historialGastos(data, mes, { deudas = false } = {}) {
       const d = deus.get(t.debtId);
       items.push({ id: t.id, tipo: 'deuda', fecha: t.fecha, monto: t.monto, icono: '💳', categoria: 'Pagos de deudas', nombre: d?.alias || t.nota || 'Pago de deuda', detalle: t.parcial ? 'abono' : '', recargo: t.recargo || 0 });
     }
+  }
+  // Posible duplicado: un gasto del día cargado al mismo gasto planeado que ya confirmaste, por el mismo monto y en fechas cercanas.
+  const confirmados = (data.transacciones || []).filter((t) => t.tipo === 'gasto_real');
+  for (const x of items) {
+    if (x.tipo !== 'dia') continue;
+    const t = (data.transacciones || []).find((y) => y.id === x.id);
+    const gemelo = t?.gastoId && confirmados.find((r) => r.gastoId === t.gastoId && r.monto === t.monto && Math.abs(daysBetween(r.fecha, t.fecha)) <= 7);
+    if (gemelo) x.duplicado = { id: gemelo.id, nombre: gastos.get(t.gastoId)?.nombre || 'ese gasto', fecha: gemelo.fecha };
   }
   items.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));
   const dias = [];
