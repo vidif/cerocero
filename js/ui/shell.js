@@ -90,7 +90,7 @@ export function shell(route, content) {
         <a class="bell ${urgentes ? 'has' : ''}" href="#alertas" aria-label="Pagos${urgentes ? `: ${urgentes} urgentes` : ''}">${icon('bell', 22)}${urgentes ? `<span class="badge-n">${urgentes > 9 ? '9+' : urgentes}</span>` : ''}</a>
         <a class="avatar sm" href="#perfil" aria-label="Perfil y ajustes">${esc(iniciales(state.data?.perfil?.nombre))}</a>
       </header>
-      <main id="main" class="page">${franja(route, al)}${state.cambio && route !== 'inicio' ? `<div class="toast" role="status"><strong>Listo:</strong> ${esc(state.cambio.texto)} <button class="link" data-act="cerrar-cambio" aria-label="Cerrar">×</button></div>` : ''}${content}</main>
+      <main id="main" class="page">${franja(route, al)}${state.cambio && route !== 'inicio' ? `<div class="toast" role="status"><span class="toast-ok" aria-hidden="true">${icon('check', 16)}</span><span><strong>Listo:</strong> ${esc(state.cambio.texto)}</span> <button class="link" data-act="cerrar-cambio" aria-label="Cerrar">×</button></div>` : ''}${content}</main>
       ${hojaRapida()}
     </div>
   </div>

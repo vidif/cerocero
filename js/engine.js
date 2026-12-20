@@ -1479,13 +1479,13 @@ export function historialGastos(data, mes, { deudas = false } = {}) {
       const [icono, catLarga] = CATEGORIAS_DIA[t.categoria] || ['🧾', 'Otro'];
       const cat = catLarga.split(' (')[0];
       const g = t.gastoId ? gastos.get(t.gastoId) : null;
-      items.push({ id: t.id, tipo: 'dia', fecha: t.fecha, monto: t.monto, icono, categoria: cat, nombre: t.nota || cat, detalle: g ? `del presupuesto ${g.nombre}` : '' });
+      items.push({ id: t.id, tipo: 'dia', fecha: t.fecha, monto: t.monto, icono, catKey: t.categoria || 'otro', categoria: cat, nombre: t.nota || cat, detalle: g ? `del presupuesto ${g.nombre}` : '' });
     } else if (t.tipo === 'gasto_real') {
       const g = gastos.get(t.gastoId);
-      items.push({ id: t.id, tipo: 'fijo', fecha: t.fecha, monto: t.monto, icono: '📌', categoria: g ? CATEGORIA_FIJO[g.categoria] || 'Gastos fijos' : 'Gastos fijos', nombre: t.nota || g?.nombre || 'Gasto', detalle: [t.detalle ? `«${t.detalle}»` : '', t.credito ? `pagado a crédito${deus.get(t.credito) ? ` (${deus.get(t.credito).alias})` : ''}` : ''].filter(Boolean).join(' · '), credito: !!t.credito, programado: t.fechaProgramada && t.fechaProgramada !== t.fecha ? t.fechaProgramada : null, recargo: t.recargo || 0 });
+      items.push({ id: t.id, tipo: 'fijo', fecha: t.fecha, monto: t.monto, icono: '📌', catKey: g?.categoria || 'fijo', categoria: g ? CATEGORIA_FIJO[g.categoria] || 'Gastos fijos' : 'Gastos fijos', nombre: t.nota || g?.nombre || 'Gasto', detalle: [t.detalle ? `«${t.detalle}»` : '', t.credito ? `pagado a crédito${deus.get(t.credito) ? ` (${deus.get(t.credito).alias})` : ''}` : ''].filter(Boolean).join(' · '), credito: !!t.credito, programado: t.fechaProgramada && t.fechaProgramada !== t.fecha ? t.fechaProgramada : null, recargo: t.recargo || 0 });
     } else if (deudas && t.tipo === 'pago_deuda') {
       const d = deus.get(t.debtId);
-      items.push({ id: t.id, tipo: 'deuda', fecha: t.fecha, monto: t.monto, icono: '💳', categoria: 'Pagos de deudas', nombre: d?.alias || t.nota || 'Pago de deuda', detalle: t.parcial ? 'abono' : '', recargo: t.recargo || 0 });
+      items.push({ id: t.id, tipo: 'deuda', fecha: t.fecha, monto: t.monto, icono: '💳', catKey: 'deuda', categoria: 'Pagos de deudas', nombre: d?.alias || t.nota || 'Pago de deuda', detalle: t.parcial ? 'abono' : '', recargo: t.recargo || 0 });
     }
   }
   // Posible duplicado: un gasto del día cargado al mismo gasto planeado que ya confirmaste, por el mismo monto y en fechas cercanas.
@@ -1505,7 +1505,7 @@ export function historialGastos(data, mes, { deudas = false } = {}) {
   }
   const porCat = new Map();
   for (const x of items) {
-    const c = porCat.get(x.categoria) || { categoria: x.categoria, icono: x.icono, total: 0, veces: 0 };
+    const c = porCat.get(x.categoria) || { categoria: x.categoria, icono: x.icono, catKey: x.catKey, total: 0, veces: 0 };
     c.total += x.monto; c.veces += 1; porCat.set(x.categoria, c);
   }
   // Si se incluyen los pagos de deudas, lo pagado a crédito no se suma otra vez: su dinero sale en esos pagos.

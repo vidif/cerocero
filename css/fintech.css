@@ -1,0 +1,106 @@
+/* =====================================================================
+   CERO · identidad «fintech cálida» (v1.6)
+   Limpia, confiable y cercana: el número importante al centro, menos texto,
+   un solo juego de íconos, colores con significado y movimientos suaves.
+   Para volver al estilo anterior basta con quitar esta hoja de index.html.
+   ===================================================================== */
+
+:root:not([data-theme=dark]) {
+  --bg: #f4f6fa;
+  --papel: #ffffff;
+  --soft: #eef2f7;
+  --borde: #e3e8ef;
+}
+:root {
+  --radio: 20px;
+  --sombra: 0 1px 2px rgba(16, 24, 40, .04), 0 6px 18px rgba(16, 24, 40, .05);
+  --sombra-alta: 0 12px 32px rgba(16, 24, 40, .12);
+}
+body { font-size: 15.5px; letter-spacing: -.005em; -webkit-font-smoothing: antialiased; }
+
+/* ---- Tipografía: pocos tamaños, bien definidos ---- */
+h1 { font-weight: 800; letter-spacing: -.03em; }
+.card h2, .card-h h2 { font-size: 1.04rem; font-weight: 700; letter-spacing: -.01em; }
+.eyebrow { font-size: .74rem; text-transform: none; letter-spacing: .01em; font-weight: 700; color: var(--muted); }
+.num, .amount, .stat-v, .mc strong, .hi-total, .np-amount, .cuadre .num { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.stat-v, .hi-total, .np-amount, .mc strong { font-weight: 800; }
+
+/* ---- Tarjetas: sin bordes duros, sombra suave, más aire ---- */
+.card { border: 0; border-radius: var(--radio); box-shadow: var(--sombra); background: var(--papel); }
+.mc, .cuadre, .rapida-i, .pgf-i, .logro, .aviso-correo { border-radius: 16px; }
+.cuadre { border-style: solid; border-color: var(--borde); background: color-mix(in srgb, var(--soft) 45%, var(--papel)); }
+
+/* ---- Botones: grandes, redondos y con respuesta al toque ---- */
+.btn { border-radius: 14px; font-weight: 700; min-height: 44px; transition: transform .08s ease, box-shadow .15s ease, background .15s ease; }
+.btn.sm { min-height: 38px; border-radius: 12px; }
+.btn.xs { min-height: 32px; border-radius: 10px; }
+.btn:active, .chip:active, .rapida-i:active, .pgf-i:active, .bottomnav a:active { transform: scale(.97); }
+.btn.primary { background: linear-gradient(135deg, var(--pri), color-mix(in srgb, var(--pri) 72%, var(--pos))); border-color: transparent; box-shadow: 0 4px 12px color-mix(in srgb, var(--pri) 25%, transparent); }
+.btn.ghost { background: transparent; }
+.chip { border-radius: 99px; font-weight: 600; }
+.pill { border-radius: 99px; font-weight: 600; }
+.link { font-weight: 700; }
+
+/* ---- Encabezado limpio: logo, avisos y perfil (la vista se cambia en Perfil) ---- */
+.topbar { background: color-mix(in srgb, var(--papel) 88%, transparent); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid color-mix(in srgb, var(--borde) 70%, transparent); }
+@media (max-width: 959px) {
+  .topbar .seg { display: none; }
+  .page-head .ph-sub { display: none; }
+  .page-head h1 { font-size: 1.55rem; }
+}
+
+/* ---- Íconos de categoría en círculos de color suave ---- */
+.cat-svg { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; color: var(--pri-t); }
+.hi-ic, .cat-ico { border-radius: 12px; overflow: hidden; }
+.hi-ic .cat-svg, .cat-ico .cat-svg { background: var(--soft); }
+.c-super .ico, .c-alimentacion .ico, .c-tiendita .ico, .c-comida_fuera .ico, .c-antojos .ico, .c-discrecional .ico { color: #c2410c; }
+.c-super, .c-alimentacion, .c-tiendita, .c-comida_fuera, .c-antojos, .c-discrecional { background: #fff1e6 !important; }
+.c-servicios .ico, .c-celular .ico, .c-suscripciones .ico { color: #a16207; }
+.c-servicios, .c-celular, .c-suscripciones { background: #fef7d7 !important; }
+.c-salud .ico, .c-suplementos .ico { color: #be185d; }
+.c-salud, .c-suplementos { background: #fde8f1 !important; }
+.c-transporte .ico { color: #1d4ed8; }
+.c-transporte { background: #e6efff !important; }
+.c-renta .ico, .c-hogar .ico, .c-vivienda .ico, .c-mantenimiento .ico { color: #6d28d9; }
+.c-renta, .c-hogar, .c-vivienda, .c-mantenimiento { background: #efe9ff !important; }
+.c-deuda .ico { color: #b45309; }
+.c-deuda { background: var(--alr-claro) !important; }
+.c-negocio .ico, .c-educacion .ico { color: #0f766e; }
+.c-negocio, .c-educacion { background: #e3f6f2 !important; }
+.hi-cn { display: inline-flex; align-items: center; gap: .45rem; }
+.hi-cn .cat-svg { width: 26px; height: 26px; border-radius: 8px; }
+:root[data-theme=dark] .cat-svg { filter: saturate(.8) brightness(.9); }
+
+/* Rejilla de categorías al registrar un gasto */
+.cat-chip { border-radius: 14px; }
+.cat-chip .cat-ico { width: 38px; height: 38px; display: grid; }
+
+/* ---- Avisos: confirmación con palomita animada ---- */
+.toast { display: flex; gap: .6rem; align-items: flex-start; border-radius: 16px; box-shadow: var(--sombra-alta); border: 0; animation: toast-in .25s cubic-bezier(.2, .9, .3, 1.2); }
+.toast-ok { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--pos); color: #fff; animation: ok-pop .35s .05s both cubic-bezier(.2, .9, .3, 1.4); }
+.toast-ok .ico path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: ok-draw .35s .2s forwards ease-out; stroke-width: 2.6; }
+@keyframes toast-in { from { transform: translateY(-8px); opacity: 0; } }
+@keyframes ok-pop { from { transform: scale(.4); opacity: 0; } }
+@keyframes ok-draw { to { stroke-dashoffset: 0; } }
+
+/* ---- Estados vacíos con ícono ---- */
+.empty { text-align: center; padding: 1.4rem .6rem; }
+.empty-ic { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto .6rem; border-radius: 18px; background: var(--pos-claro); color: var(--pos-t); }
+.empty-t { font-weight: 800; font-size: 1.02rem; margin: 0 0 .2rem; }
+
+/* ---- Barra inferior y botón + ---- */
+.bottomnav { background: color-mix(in srgb, var(--papel) 94%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid color-mix(in srgb, var(--borde) 70%, transparent); }
+.bottomnav a { color: var(--muted); }
+.bottomnav a.on { color: var(--pri-t); }
+
+/* ---- Cifras destacadas ---- */
+.hi-total { font-size: 2.2rem; }
+.mc strong { font-size: 1.35rem; }
+.mc span { font-weight: 600; }
+
+/* ---- Movimiento suave al cambiar de pantalla ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .page > * { animation: entra .22s ease-out both; }
+  @keyframes entra { from { opacity: 0; transform: translateY(4px); } }
+}
+@media (prefers-reduced-motion: reduce) { .toast, .toast-ok, .toast-ok .ico path { animation: none !important; stroke-dashoffset: 0 !important; } }

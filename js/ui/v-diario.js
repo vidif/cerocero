@@ -6,7 +6,7 @@
  */
 import {
   E, S, state, views, actions, esc, money, fdate, icon, stat, pill, pageHead, tabsDe, seg, barRows, empty, info,
-  openDialog, commit, ask, closeDialog, keepScroll, ui, nowISO, rMoney, rDate,
+  openDialog, commit, ask, closeDialog, keepScroll, ui, nowISO, rMoney, rDate, catIcon,
 } from './core.js';
 
 const CAT = E.CATEGORIAS_DIA;
@@ -75,7 +75,7 @@ export function dlgGastoDia(pre = {}) {
         <button type="button" class="chip on" data-gd-dia="0">Hoy</button><button type="button" class="chip" data-gd-dia="1">Ayer</button></div>
       <p class="ferr" hidden></p></div>
     <fieldset class="field gd-cats" data-field="categoria"><legend>¿En qué?</legend>
-      <div class="cat-grid">${Object.entries(CAT).map(([k, [ico, nom]]) => `<label class="cat-chip"><input type="radio" name="categoria" value="${k}" ${k === cat0 ? 'checked' : ''}><span class="cat-ico" aria-hidden="true">${ico}</span><span class="cat-nom">${nom}</span></label>`).join('')}</div>
+      <div class="cat-grid">${Object.entries(CAT).map(([k, [ico, nom]]) => `<label class="cat-chip"><input type="radio" name="categoria" value="${k}" ${k === cat0 ? 'checked' : ''}><span class="cat-ico" aria-hidden="true">${catIcon(k, 20)}</span><span class="cat-nom">${nom.split(' (')[0]}</span></label>`).join('')}</div>
     </fieldset>
     <div class="field" data-field="nota"><label for="f_nota">Nota (opcional)</label><input id="f_nota" name="nota" maxlength="140" placeholder="Por ejemplo: cena con la familia" value="${esc(editando?.nota || '')}"></div>
     <div class="field" data-field="sobre"><label for="f_sobre">¿Estaba en tu plan?${info('Si este gasto sale de algo que ya planeaste (por ejemplo, el súper de la semana), elígelo: solo cuenta si te pasas de lo planeado. Si no estaba planeado, se resta completo de tu dinero.', '¿Estaba en tu plan?')}</label>
@@ -207,7 +207,7 @@ views.diario = () => {
       <ul class="plain">${ts.map((t) => {
         const [ico, nom] = CAT[t.categoria] || CAT.otro;
         const sob = nombreSobre(t.gastoId);
-        return `<li class="gd-item"><button type="button" class="gd-edit" data-act="editar-gasto-dia" data-id="${esc(t.id)}" aria-label="Editar gasto de ${money(t.monto)} en ${esc(nom)}"><span class="cat-ico" aria-hidden="true">${ico}</span><span class="gd-txt"><strong>${esc(nom)}</strong>${t.nota ? `<small>${esc(t.nota)}</small>` : ''}<small>${sob ? pill(`de ${esc(sob)}`, 'ok') : pill('fuera de plan', 'alerta')}</small></span><span class="num">${money(t.monto)}</span>${icon('chev', 14)}</button><button type="button" class="icon-btn" data-act="borrar-gasto-dia" data-id="${esc(t.id)}" aria-label="Borrar gasto de ${money(t.monto)}">${icon('close', 16)}</button></li>`;
+        return `<li class="gd-item"><button type="button" class="gd-edit" data-act="editar-gasto-dia" data-id="${esc(t.id)}" aria-label="Editar gasto de ${money(t.monto)} en ${esc(nom)}"><span class="cat-ico" aria-hidden="true">${catIcon(t.categoria in CAT ? t.categoria : 'otro')}</span><span class="gd-txt"><strong>${esc(nom)}</strong>${t.nota ? `<small>${esc(t.nota)}</small>` : ''}<small>${sob ? pill(`de ${esc(sob)}`, 'ok') : pill('fuera de plan', 'alerta')}</small></span><span class="num">${money(t.monto)}</span>${icon('chev', 14)}</button><button type="button" class="icon-btn" data-act="borrar-gasto-dia" data-id="${esc(t.id)}" aria-label="Borrar gasto de ${money(t.monto)}">${icon('close', 16)}</button></li>`;
       }).join('')}</ul></li>`).join('');
 
   return `${head}${tabsDe('diario')}
@@ -226,7 +226,7 @@ views.diario = () => {
         <div class="bar-track"><span class="bar-fill ${st.queda < 0 ? 'warn' : 'pos'}" style="width:${pct}%"></span></div>
         <p class="tiny">${money(st.usado)} de ${money(st.planeado)} · ${st.ventana.desde ? `del ${fdate(st.ventana.desde)} ` : ''}hasta el ${fdate(st.ventana.hasta, true)}</p></div>`; }).join('')}</section>` : ''}
     <section class="card"><div class="card-h"><h2>En qué se fue</h2></div>
-      ${barRows(r.porCategoria.map((c) => ({ etiqueta: `${(CAT[c.categoria] || CAT.otro)[0]} ${(CAT[c.categoria] || CAT.otro)[1]}`, monto: c.monto })), r.total, { tono: 'pri2', vacio: `No registraste gastos ${rg.etiqueta}.` })}
+      ${barRows(r.porCategoria.map((c) => ({ etiqueta: `${(CAT[c.categoria] || CAT.otro)[1].split(' (')[0]}`, monto: c.monto })), r.total, { tono: 'pri2', vacio: `No registraste gastos ${rg.etiqueta}.` })}
     </section>
     <section class="card"><div class="card-h"><h2>Tus registros</h2><span class="muted small">${r.numero}</span></div>
       ${r.numero ? `<ul class="plain gd-lista">${lista}</ul>` : `<p class="muted small">No registraste gastos ${esc(rg.etiqueta)}.</p>`}

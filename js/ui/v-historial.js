@@ -2,7 +2,7 @@
  * CERO · Historial de gastos: todo lo que gastaste en un mes, día por día, con montos y totales.
  * Junta los gastos fijos que confirmaste y los gastos del día; opcionalmente los pagos de deudas.
  */
-import { E, state, views, actions, ui, esc, money, fdate, pageHead, tabsDe, keepScroll } from './core.js';
+import { E, state, views, actions, ui, esc, money, fdate, pageHead, tabsDe, keepScroll, catIcon } from './core.js';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -23,7 +23,7 @@ function fila(x) {
   const editar = x.tipo === 'dia' ? `data-act="editar-gasto-dia" data-id="${esc(x.id)}"` : x.tipo === 'fijo' ? `data-act="gasto-deshacer" data-id="${esc(x.id)}"` : '';
   const etiqueta = { dia: 'Del día', fijo: 'Gasto fijo', deuda: 'Pago de deuda' }[x.tipo];
   return `<li class="hi-i hi-${x.tipo}">
-    <span class="hi-ic" aria-hidden="true">${x.icono}</span>
+    <span class="hi-ic" aria-hidden="true">${catIcon(x.catKey)}</span>
     <div class="hi-t"><strong>${esc(x.nombre)}</strong><small>${etiqueta} · ${esc(x.categoria)}${x.detalle ? ` · ${esc(x.detalle)}` : ''}${x.programado ? ` · programado para el ${fdate(x.programado)}` : ''}${x.recargo ? ` · incluye ${money(x.recargo)} de recargo` : ''}</small></div>
     <span class="hi-m num">${money(x.monto)}</span>
     ${x.tipo === 'dia' ? `<button class="btn xs ghost" ${editar} aria-label="Editar">Editar</button>` : ''}
@@ -68,7 +68,7 @@ views.historial = () => {
     </section>
 
     ${cats.length ? `<section class="card"><div class="card-h"><h2>En qué se fue</h2></div>
-      <ul class="plain hi-cats">${cats.map((c) => `<li><span>${c.icono} ${esc(c.categoria)} <small class="muted">· ${c.veces} ${c.veces === 1 ? 'vez' : 'veces'}</small></span><span class="num">${money(c.total)}</span><span class="hi-barra" aria-hidden="true"><span style="width:${Math.round((c.total / maxCat) * 100)}%"></span></span></li>`).join('')}</ul></section>` : ''}
+      <ul class="plain hi-cats">${cats.map((c) => `<li><span class="hi-cn">${catIcon(c.catKey, 16)} ${esc(c.categoria)} <small class="muted">· ${c.veces} ${c.veces === 1 ? 'vez' : 'veces'}</small></span><span class="num">${money(c.total)}</span><span class="hi-barra" aria-hidden="true"><span style="width:${Math.round((c.total / maxCat) * 100)}%"></span></span></li>`).join('')}</ul></section>` : ''}
 
     <section class="card">
       <div class="card-h"><h2>Día por día</h2></div>

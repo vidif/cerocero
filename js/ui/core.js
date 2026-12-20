@@ -60,8 +60,10 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&
 /** En vista sencilla se redondea al peso y no se muestran centavos ($6,259); en detallada, exacto ($6,259.00). */
 export const money = (c) => {
   const m = state.data?.perfil?.moneda || 'MXN';
-  if (state.vista !== 'sencilla' || !Number.isFinite(c)) return E.formatMoney(c, m);
-  return E.formatMoney(Math.round(c / 100) * 100, m).replace(/[.,]00(?=\D*$)/, '');
+  if (!Number.isFinite(c)) return E.formatMoney(c, m);
+  // Estilo fintech: los centavos solo aparecen cuando existen (y en vista sencilla, nunca).
+  const v = state.vista === 'sencilla' ? Math.round(c / 100) * 100 : c;
+  return E.formatMoney(v, m).replace(/[.,]00(?=\D*$)/, '');
 };
 export const signed = (c) => `${c < 0 ? '−' : ''}${money(Math.abs(c))}`;
 export const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -186,7 +188,35 @@ const P = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  // Categorías (un solo juego de íconos de línea)
+  cart: '<path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+  food: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10"/><path d="M17 21V3c-2.2 1.2-3 3.6-3 7h3"/>',
+  store: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 9"/><path d="M5 11v9h14v-9M10 20v-5h4v5"/>',
+  sweet: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M9 6.5l.5 1M14.5 6.5l-.5 1M17 11l-1 .3"/>',
+  car: '<path d="M5 16V12l2-5h10l2 5v4"/><path d="M3 16h18v2H3zM7 12h10"/><circle cx="7.5" cy="18.5" r="1.3"/><circle cx="16.5" cy="18.5" r="1.3"/>',
+  bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>',
+  tv: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M9 21h6M9 2.5l3 3 3-3"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
+  pill: '<rect x="3.5" y="9" width="17" height="6" rx="3" transform="rotate(-35 12 12)"/><path d="M9.6 8.6l4.8 6.8"/>',
+  cup: '<path d="M7 4h10l-1.2 16H8.2z"/><path d="M6.5 9h11M13 4l2-2"/>',
+  shirt: '<path d="M9 4l3 2 3-2 5 3-2 4-2-1v10H8V10l-2 1-2-4z"/>',
+  gift: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18v-0M12 9v11M12 9c-2-4-6-4-6-1.5S10 9 12 9zM12 9c2-4 6-4 6-1.5S14 9 12 9z"/>',
+  paw: '<circle cx="7" cy="10" r="1.7"/><circle cx="10.5" cy="6.5" r="1.7"/><circle cx="14.5" cy="6.5" r="1.7"/><circle cx="18" cy="10" r="1.7"/><path d="M8.5 17.5c0-3 1.7-5 3.5-5s3.5 2 3.5 5c0 1.7-1.6 2.3-3.5 1.6-1.9.7-3.5.1-3.5-1.6z"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 12h18"/>',
+  dots: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/>',
+  pin: '<path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2"/>',
 };
+
+/** Ícono de línea de cada categoría (gastos del día, gastos fijos y deudas). */
+const ICONO_CAT = {
+  super: 'cart', comida_fuera: 'food', tiendita: 'store', antojos: 'sweet', transporte: 'car', servicios: 'bolt', entretenimiento: 'film',
+  suscripciones: 'tv', celular: 'phone', salud: 'pill', suplementos: 'cup', hogar: 'home', ropa: 'shirt', regalos: 'gift', mascotas: 'paw',
+  negocio: 'briefcase', otro: 'dots', renta: 'key', vivienda: 'home', alimentacion: 'cart', educacion: 'report', seguros: 'check',
+  dependientes: 'user', mantenimiento: 'home', contingencia: 'alert', discrecional: 'sweet', deuda: 'debt', fijo: 'pin',
+};
+export const catIcon = (k, size = 18) => `<span class="cat-svg c-${esc(String(k))}">${icon(ICONO_CAT[k] || 'dots', size)}</span>`;
 export const icon = (k, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || ''}</svg>`;
 
 /* --------------------------- Piezas visuales --------------------------- */
@@ -207,7 +237,7 @@ export function pill(texto, tono = 'neutro') {
   return `<span class="pill ${tono}">${texto}</span>`;
 }
 export function empty(t, s, accion = '') {
-  return `<div class="empty"><p class="empty-t">${t}</p><p class="muted small">${s}</p>${accion}</div>`;
+  return `<div class="empty"><span class="empty-ic" aria-hidden="true">${icon('spark', 26)}</span><p class="empty-t">${t}</p><p class="muted small">${s}</p>${accion}</div>`;
 }
 export function pageHead({ crumb, title, sub = '', actions: acts = '' }) {
   return `<header class="page-head"><div class="ph-text"><p class="crumb">${crumb}</p><h1>${title}</h1>${sub ? `<p class="ph-sub">${sub}</p>` : ''}</div>${acts ? `<div class="ph-actions">${acts}</div>` : ''}</header>`;
