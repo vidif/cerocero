@@ -67,8 +67,15 @@ views.historial = () => {
       <label class="check hi-deudas"><input type="checkbox" data-act="hist-deudas" ${state.histDeudas ? 'checked' : ''}> <span>Incluir pagos de deudas</span></label>
     </section>
 
-    ${cats.length ? `<section class="card"><div class="card-h"><h2>En qué se fue</h2></div>
-      <ul class="plain hi-cats">${cats.map((c) => `<li><span class="hi-cn">${catIcon(c.catKey, 16)} ${esc(c.categoria)} <small class="muted">· ${c.veces} ${c.veces === 1 ? 'vez' : 'veces'}</small></span><span class="num">${money(c.total)}</span><span class="hi-barra" aria-hidden="true"><span style="width:${Math.round((c.total / maxCat) * 100)}%"></span></span></li>`).join('')}</ul></section>` : ''}
+    ${cats.length ? `<section class="card"><div class="card-h"><h2>En qué se fue</h2><span class="muted small">toca una para ver el detalle</span></div>
+      <div class="hi-cats">${cats.map((c) => {
+        const suyos = items.filter((x) => x.categoria === c.categoria);
+        return `<details class="hi-cat">
+          <summary><span class="hi-cn">${catIcon(c.catKey, 16)} ${esc(c.categoria)} <small class="muted">· ${suyos.length} ${suyos.length === 1 ? 'vez' : 'veces'}</small></span><span class="num">${money(c.total)}</span><span class="hi-barra" aria-hidden="true"><span style="width:${Math.round((c.total / maxCat) * 100)}%"></span></span></summary>
+          <ul class="plain hi-cat-lista">${suyos.map((x) => `<li><span class="hi-cf">${Number(x.fecha.slice(8))} ${MESES[Number(x.fecha.slice(5, 7)) - 1].slice(0, 3)}</span><span class="hi-cd"><strong>${esc(x.nombre)}</strong>${x.detalle ? `<small>${esc(x.detalle)}</small>` : ''}</span><span class="num">${money(x.monto)}</span>${x.tipo === 'dia' ? `<button class="btn xs ghost" data-act="editar-gasto-dia" data-id="${esc(x.id)}">Editar</button>` : '<span></span>'}</li>`).join('')}
+            <li class="hi-cat-tot"><span></span><span>Total de ${esc(c.categoria.toLowerCase())} en ${nombreMes(mes)}</span><span class="num">${money(c.total)}</span><span></span></li></ul>
+        </details>`;
+      }).join('')}</div></section>` : ''}
 
     <section class="card">
       <div class="card-h"><h2>Día por día</h2></div>
