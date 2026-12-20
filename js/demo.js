@@ -47,7 +47,7 @@ export function buildDemo(hoy) {
   ];
 
   d.gastos = [
-    stamp({ id: uid('gas'), categoria: 'vivienda', nombre: 'Renta', esencial: true, habitual: $(4500), optimizado: $(4500), minimo: $(4500), rec: { freq: 'mensual', inicio: addDays(hoy, 6) } }),
+    stamp({ id: uid('gas'), categoria: 'renta', nombre: 'Renta', esencial: true, habitual: $(4500), optimizado: $(4500), minimo: $(4500), rec: { freq: 'mensual', inicio: addDays(hoy, 6) } }),
     stamp({ id: uid('gas'), categoria: 'alimentacion', nombre: 'Despensa semanal', esencial: true, habitual: $(1100), optimizado: $(950), minimo: $(850), rec: { freq: 'semanal', inicio: addDays(hoy, 1) } }),
     stamp({ id: uid('gas'), categoria: 'transporte', nombre: 'Transporte al trabajo', esencial: true, habitual: $(350), optimizado: $(320), minimo: $(300), rec: { freq: 'semanal', inicio: addDays(hoy, 1) } }),
     stamp({ id: uid('gas'), categoria: 'servicios', nombre: 'Luz, agua, internet', esencial: true, habitual: $(950), optimizado: $(900), minimo: $(850), rec: { freq: 'mensual', inicio: addDays(hoy, 12) } }),

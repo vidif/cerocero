@@ -762,3 +762,21 @@ test('historialGastos: junta gastos fijos y del día del mes, por día y categor
   const con = E2.historialGastos(d, '2026-12', { deudas: true });
   assert.equal(con.total, 455500); assert.equal(con.deudas, 95000);
 });
+
+test('Renta tiene su propio rubro: se migra una sola vez desde Servicios o Vivienda', async () => {
+  const S2 = await import('../js/schema.js');
+  const E2 = await import('../js/engine.js');
+  const d = S2.emptyDataset();
+  d.perfil.migRenta = undefined;
+  d.gastos.push({ id: 'r', nombre: 'Renta', categoria: 'servicios', habitual: 340000, minimo: 340000, rec: { freq: 'mensual', inicio: '2026-12-05' } });
+  d.gastos.push({ id: 'l', nombre: 'Luz', categoria: 'servicios', habitual: 50000, minimo: 50000, rec: { freq: 'mensual', inicio: '2026-12-05' } });
+  const m = S2.migrate(d);
+  assert.equal(m.gastos.find((g) => g.id === 'r').categoria, 'renta');
+  assert.equal(m.gastos.find((g) => g.id === 'l').categoria, 'servicios');
+  assert.equal(S2.CATEGORIAS_GASTO.renta, 'Renta');
+  m.gastos.find((g) => g.id === 'r').categoria = 'vivienda'; // si el usuario lo cambia después, se respeta
+  assert.equal(S2.migrate(m).gastos.find((g) => g.id === 'r').categoria, 'vivienda');
+  m.transacciones.push({ id: 't', tipo: 'gasto_real', gastoId: 'r', fechaProgramada: '2026-12-05', fecha: '2026-12-05', monto: 340000 });
+  m.gastos.find((g) => g.id === 'r').categoria = 'renta';
+  assert.equal(E2.historialGastos(m, '2026-12').categorias[0].categoria, 'Renta');
+});

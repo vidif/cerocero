@@ -1474,7 +1474,7 @@ export function historialGastos(data, mes, { deudas = false } = {}) {
     fijos: suma('fijo'), delDia: suma('dia'), deudas: suma('deuda'),
   };
 }
-const CATEGORIA_FIJO = { vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte', servicios: 'Servicios', salud: 'Salud', suplementos: 'Suplementos', dependientes: 'Dependientes', educacion: 'Educación', seguros: 'Seguros', mantenimiento: 'Mantenimiento', contingencia: 'Contingencia', negocio: 'Negocio', discrecional: 'Gustos y salidas' };
+const CATEGORIA_FIJO = { renta: 'Renta', vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte', servicios: 'Servicios', salud: 'Salud', suplementos: 'Suplementos', dependientes: 'Dependientes', educacion: 'Educación', seguros: 'Seguros', mantenimiento: 'Mantenimiento', contingencia: 'Contingencia', negocio: 'Negocio', discrecional: 'Gustos y salidas' };
 
 /* ===================== Reconocimientos ===================== */
 

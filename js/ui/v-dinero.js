@@ -264,7 +264,7 @@ function dlgGasto(x = {}) {
   const nom = form?.querySelector('[name=nombre]');
   if (sel && nom) {
     sel.addEventListener('change', () => { sel.dataset.tocado = '1'; });
-    const auto = () => { if (!sel.dataset.tocado && S.esSuplemento(nom.value)) sel.value = 'suplementos'; };
+    const auto = () => { if (sel.dataset.tocado) return; if (S.esSuplemento(nom.value)) sel.value = 'suplementos'; else if (S.esRenta(nom.value)) sel.value = 'renta'; };
     nom.addEventListener('input', auto);
     if (!x.id) auto();
   }

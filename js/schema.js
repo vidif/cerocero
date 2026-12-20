@@ -116,9 +116,17 @@ export function migrate(d) {
   const base = emptyDataset();
   const out = { ...base, ...d, perfil: { ...base.perfil, ...(d.perfil || {}) } };
   for (const k of ['deudas', 'ingresos', 'gastos', 'transacciones', 'misiones', 'creditos', 'metas', 'auditoria']) out[k] = Array.isArray(d[k]) ? d[k] : [];
+  // Renta tiene su propio rubro: los gastos llamados «Renta» que estaban en Servicios o Vivienda pasan a Renta (una sola vez).
+  if (!out.perfil.migRenta) {
+    out.gastos = out.gastos.map((g) => (esRenta(g.nombre) && ['servicios', 'vivienda'].includes(g.categoria) ? { ...g, categoria: 'renta' } : g));
+    out.perfil = { ...out.perfil, migRenta: true };
+  }
   out.schemaVersion = SCHEMA_VERSION;
   return out;
 }
+
+/** Texto que indica renta (de casa o de local). */
+export const esRenta = (t) => /\brenta\b|\balquiler\b/i.test(String(t || ''));
 
 export const TIPOS_DEUDA = {
   tarjeta: 'Tarjeta de crédito',
@@ -135,7 +143,7 @@ export const TIPOS_DEUDA = {
 export const esSuplemento = (t) => /herbalife|suplement|prote[ií]na|vitamina|batido|col[aá]geno|omega/i.test(String(t || ''));
 
 export const CATEGORIAS_GASTO = {
-  vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte laboral', servicios: 'Servicios',
+  renta: 'Renta', vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte laboral', servicios: 'Servicios',
   salud: 'Salud (consulta, medicinas)', suplementos: 'Suplementos (Herbalife, proteína, vitaminas)', dependientes: 'Dependientes', educacion: 'Educación esencial', seguros: 'Seguros',
   mantenimiento: 'Mantenimiento', contingencia: 'Contingencia', negocio: 'Negocio (renta de local, insumos, servicios del negocio)', discrecional: 'Discrecional',
 };
