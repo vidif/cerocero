@@ -1428,6 +1428,54 @@ export function withGoals(data, schedule) {
   return { ...data, extras: [...(data.extras || []), ...extras] };
 }
 
+/* ===================== Historial de gastos ===================== */
+
+/**
+ * Todo lo que realmente gastaste en un mes ('AAAA-MM'): gastos fijos confirmados, gastos del día
+ * y, si se pide, los pagos de deudas. Con total por día y por categoría.
+ */
+export function historialGastos(data, mes, { deudas = false } = {}) {
+  const desde = mes + '-01', hasta = addDays(addMonthsClamped(desde, 1, 1), -1);
+  const gastos = new Map((data.gastos || []).map((g) => [g.id, g]));
+  const deus = new Map((data.deudas || []).map((d) => [d.id, d]));
+  const items = [];
+  for (const t of data.transacciones || []) {
+    if (!t.fecha || t.fecha < desde || t.fecha > hasta || !Number.isInteger(t.monto) || t.monto <= 0) continue;
+    if (t.tipo === 'gasto_dia') {
+      const [icono, catLarga] = CATEGORIAS_DIA[t.categoria] || ['🧾', 'Otro'];
+      const cat = catLarga.split(' (')[0];
+      const g = t.gastoId ? gastos.get(t.gastoId) : null;
+      items.push({ id: t.id, tipo: 'dia', fecha: t.fecha, monto: t.monto, icono, categoria: cat, nombre: t.nota || cat, detalle: g ? `del presupuesto ${g.nombre}` : '' });
+    } else if (t.tipo === 'gasto_real') {
+      const g = gastos.get(t.gastoId);
+      items.push({ id: t.id, tipo: 'fijo', fecha: t.fecha, monto: t.monto, icono: '📌', categoria: g ? CATEGORIA_FIJO[g.categoria] || 'Gastos fijos' : 'Gastos fijos', nombre: t.nota || g?.nombre || 'Gasto', detalle: t.fechaProgramada && t.fechaProgramada !== t.fecha ? `programado para el ${t.fechaProgramada}` : '' , recargo: t.recargo || 0 });
+    } else if (deudas && t.tipo === 'pago_deuda') {
+      const d = deus.get(t.debtId);
+      items.push({ id: t.id, tipo: 'deuda', fecha: t.fecha, monto: t.monto, icono: '💳', categoria: 'Pagos de deudas', nombre: d?.alias || t.nota || 'Pago de deuda', detalle: t.parcial ? 'abono' : '', recargo: t.recargo || 0 });
+    }
+  }
+  items.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));
+  const dias = [];
+  for (const x of items) {
+    let d = dias[dias.length - 1];
+    if (!d || d.fecha !== x.fecha) { d = { fecha: x.fecha, total: 0, items: [] }; dias.push(d); }
+    d.items.push(x); d.total += x.monto;
+  }
+  const porCat = new Map();
+  for (const x of items) {
+    const c = porCat.get(x.categoria) || { categoria: x.categoria, icono: x.icono, total: 0, veces: 0 };
+    c.total += x.monto; c.veces += 1; porCat.set(x.categoria, c);
+  }
+  const suma = (tipo) => items.filter((x) => x.tipo === tipo).reduce((a, x) => a + x.monto, 0);
+  return {
+    mes, desde, hasta, items, dias,
+    categorias: [...porCat.values()].sort((a, b) => b.total - a.total),
+    total: items.reduce((a, x) => a + x.monto, 0),
+    fijos: suma('fijo'), delDia: suma('dia'), deudas: suma('deuda'),
+  };
+}
+const CATEGORIA_FIJO = { vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte', servicios: 'Servicios', salud: 'Salud', suplementos: 'Suplementos', dependientes: 'Dependientes', educacion: 'Educación', seguros: 'Seguros', mantenimiento: 'Mantenimiento', contingencia: 'Contingencia', negocio: 'Negocio', discrecional: 'Gustos y salidas' };
+
 /* ===================== Reconocimientos ===================== */
 
 /**

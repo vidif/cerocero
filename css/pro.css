@@ -152,3 +152,20 @@ body { font-size: 15.5px; }
 .abono-op legend { font-weight: 700; font-size: .88rem; padding: 0 .3rem; }
 .abono-op .radio { display: flex; gap: .5rem; align-items: flex-start; margin: .35rem 0; font-size: .88rem; }
 .abono-op .radio input { margin-top: .2rem; }
+
+/* Historial de gastos */
+.hi-total { font-size: 2rem; font-weight: 800; text-align: center; margin: .3rem 0 0; }
+.hi-deudas { margin-top: .6rem; font-size: .88rem; }
+.hi-cats li { display: grid; grid-template-columns: 1fr auto; gap: .2rem .6rem; padding: .45rem 0; border-bottom: 1px solid var(--borde); font-size: .9rem; }
+.hi-barra { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.hi-barra span { display: block; height: 100%; background: var(--pri); opacity: .55; border-radius: 99px; }
+.seg-wrap { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.hi-dg { margin-top: .7rem; }
+.hi-dh { display: flex; justify-content: space-between; font-weight: 700; font-size: .88rem; color: var(--muted); padding: .3rem 0; border-bottom: 2px solid var(--borde); margin: 0; }
+.hi-i { display: grid; grid-template-columns: 34px 1fr auto auto; gap: .55rem; align-items: center; padding: .55rem 0; border-bottom: 1px solid var(--borde); }
+.hi-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--soft); }
+.hi-t strong { display: block; font-size: .92rem; }
+.hi-t small { display: block; color: var(--muted); font-size: .76rem; }
+.hi-m { font-weight: 700; }
+.hi-fijo .hi-ic { background: color-mix(in srgb, var(--pri) 12%, var(--papel)); }
+.hi-deuda .hi-ic { background: var(--alr-claro); }

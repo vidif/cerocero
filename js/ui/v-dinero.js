@@ -163,6 +163,7 @@ function resumenMesGastos(m) {
     ${m.porConfirmarLista.length ? `<details class="cm-det"><summary>Por confirmar · ${money(m.porConfirmar)}</summary>
       <ul class="plain cm-lista">${m.porConfirmarLista.map(filaFalta).join('')}</ul>
       <p class="small muted">Ya pasó su fecha. Confírmalos en Pagos o en la lista de abajo para que cuenten como gastados.</p></details>` : ''}
+    <p class="small"><a class="link" href="#historial" data-act="hist-mes" data-v="${m.mes}">Ver historial día por día →</a></p>
   </section>`;
 }
 

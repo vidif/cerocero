@@ -32,7 +32,7 @@ export const state = {
 export const SECCIONES = [
   { id: 'inicio', icono: 'home', nombre: 'Inicio', pregunta: '¿Cómo voy?', tabs: [['inicio', 'Resumen'], ['agenda', 'Mes a mes'], ['consulta', 'Consultar fecha'], ['informe', 'Cómo se calcula']] },
   { id: 'pagos', icono: 'bell', nombre: 'Pagos', pregunta: '¿Qué tengo que pagar y cuándo?', tabs: [['alertas', 'Próximos pagos'], ['pagosmes', 'Mes a mes'], ['calendario', 'Calendario']] },
-  { id: 'dinero', icono: 'wallet', nombre: 'Mi dinero', pregunta: '¿Cuánto gano, gasto y debo?', tabs: [['deudas', 'Deudas'], ['ingresos', 'Ingresos'], ['vida', 'Gastos'], ['diario', 'Del día'], ['planreal', 'Plan vs real']] },
+  { id: 'dinero', icono: 'wallet', nombre: 'Mi dinero', pregunta: '¿Cuánto gano, gasto y debo?', tabs: [['deudas', 'Deudas'], ['ingresos', 'Ingresos'], ['vida', 'Gastos'], ['diario', 'Del día'], ['historial', 'Historial'], ['planreal', 'Plan vs real']] },
   { id: 'planes', icono: 'target', nombre: 'Mis planes', pregunta: '¿Qué quiero lograr?', tabs: [['metas', 'Metas'], ['simular', '¿Y si gano más?'], ['prestamos', 'Préstamos'], ['misiones', 'Logros']] },
   { id: 'perfil', icono: 'user', nombre: 'Perfil', pregunta: 'Tus datos y ajustes', tabs: [['perfil', 'Perfil']] },
 ];

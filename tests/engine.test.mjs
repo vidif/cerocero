@@ -740,3 +740,25 @@ test('abonos parciales: la cuota sigue pendiente por el resto hasta cubrirse', a
   d.transacciones.push({ id: 'b1', tipo: 'pago_deuda', debtId: 'd1', fechaProgramada: '2027-01-20', fecha: '2026-12-19', monto: 90000 });
   assert.equal(E2.paidKeys(d).has('d1|2027-01-20'), true);
 });
+
+test('historialGastos: junta gastos fijos y del día del mes, por día y categoría', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.gastos.push({ id: 'g1', nombre: 'Renta', categoria: 'vivienda', habitual: 340000, minimo: 340000, rec: { freq: 'mensual', inicio: '2026-12-05' } });
+  d.deudas.push({ id: 'd1', alias: 'Coppel', calendario: 'recurrente', cuota: 95000, rec: { freq: 'mensual', inicio: '2026-12-10', veces: 3 } });
+  d.transacciones.push(
+    { id: 'r1', tipo: 'gasto_real', gastoId: 'g1', fechaProgramada: '2026-12-05', fecha: '2026-12-05', monto: 340000 },
+    { id: 'a', tipo: 'gasto_dia', fecha: '2026-12-05', monto: 8500, categoria: 'servicios', nota: 'Luz' },
+    { id: 'b', tipo: 'gasto_dia', fecha: '2026-12-07', monto: 12000, categoria: 'transporte' },
+    { id: 'c', tipo: 'gasto_dia', fecha: '2026-11-30', monto: 5000, categoria: 'transporte' },
+    { id: 'p', tipo: 'pago_deuda', debtId: 'd1', fechaProgramada: '2026-12-10', fecha: '2026-12-10', monto: 95000 },
+  );
+  const h = E2.historialGastos(d, '2026-12');
+  assert.equal(h.total, 360500); assert.equal(h.fijos, 340000); assert.equal(h.delDia, 20500);
+  assert.equal(h.dias.length, 2); assert.equal(h.dias[0].fecha, '2026-12-07', 'del más reciente al más antiguo');
+  assert.equal(h.dias[1].total, 348500);
+  assert.equal(h.categorias.find((c) => c.categoria === 'Servicios').total, 8500);
+  const con = E2.historialGastos(d, '2026-12', { deudas: true });
+  assert.equal(con.total, 455500); assert.equal(con.deudas, 95000);
+});
