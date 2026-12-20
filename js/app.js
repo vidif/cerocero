@@ -59,6 +59,16 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.atajosAbiertos) actions.atajos(); });
 
 function pestanas() {
+  // Si algún carrusel no cabe, se marca con un desvanecido para que se note que hay más a la derecha.
+  document.querySelectorAll('.tabs, .pm-chips, .res-chips, .mbars, .seg').forEach((el) => {
+    const revisar = () => {
+      const desborda = el.scrollWidth > el.clientWidth + 4;
+      el.classList.toggle('desborda', desborda);
+      el.classList.toggle('al-final', desborda && el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
+    };
+    revisar();
+    if (!el.dataset.vigilado) { el.dataset.vigilado = '1'; el.addEventListener('scroll', revisar, { passive: true }); }
+  });
   const tb = document.querySelector('.topbar');
   if (tb) document.documentElement.style.setProperty('--tb-h', `${tb.offsetHeight}px`);
   for (const t of document.querySelectorAll('.tabs')) {

@@ -47,8 +47,9 @@ body { font-size: 15.5px; }
   .page { display: flex; flex-direction: column; padding-top: .6rem; }
   .page > .alert-strip, .page > .toast { order: -2; }
   .page > .tabs { order: -1; }
-  .tabs { position: sticky; top: var(--tb-h, 52px); z-index: 15; margin: 0 calc(-1 * max(4vw, 16px)) .7rem; padding: .45rem max(4vw, 16px); gap: .4rem; border-bottom: 0; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .tabs a { min-height: 36px; padding: .35rem .85rem; border: 1px solid var(--borde); border-bottom-width: 1px; margin: 0; border-radius: 99px; background: var(--papel); font-size: .86rem; color: var(--muted); }
+  /* Todas las pestañas a la vista: se acomodan en renglones en lugar de esconderse a la derecha */
+  .tabs { flex-wrap: wrap; overflow: visible; margin: 0 0 .8rem; padding: .2rem 0 .1rem; gap: .4rem; border-bottom: 0; }
+  .tabs a { flex: 0 1 auto; min-height: 36px; padding: .35rem .8rem; border: 1px solid var(--borde); border-bottom-width: 1px; margin: 0; border-radius: 99px; background: var(--papel); font-size: .84rem; color: var(--muted); }
   .tabs a.on { background: var(--pri); border-color: var(--pri); color: #fff; }
   :root[data-tema=vibrante] .tabs a.on { color: #fff; }
 
@@ -176,3 +177,8 @@ body { font-size: 15.5px; }
 .pgf-i:hover { background: var(--soft); }
 .pgf-i strong { display: block; } .pgf-i small { display: block; color: var(--muted); font-size: .8rem; }
 .pgf-i.al-dia { opacity: .6; cursor: default; }
+
+/* Nada escondido a la derecha: listas de botones en renglones, y si algo se desborda, se nota */
+.pm-chips, .res-chips { flex-wrap: wrap; overflow: visible; }
+.desborda { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+.desborda.al-final { -webkit-mask-image: none; mask-image: none; }
