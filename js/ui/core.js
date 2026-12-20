@@ -216,7 +216,9 @@ const ICONO_CAT = {
   negocio: 'briefcase', otro: 'dots', renta: 'key', vivienda: 'home', alimentacion: 'cart', educacion: 'report', seguros: 'check',
   dependientes: 'user', mantenimiento: 'home', contingencia: 'alert', discrecional: 'sweet', deuda: 'debt', fijo: 'pin',
 };
-export const catIcon = (k, size = 18) => `<span class="cat-svg c-${esc(String(k))}">${icon(ICONO_CAT[k] || 'dots', size)}</span>`;
+const EMOJI_FIJO = { renta: '🔑', vivienda: '🏠', alimentacion: '🛒', transporte: '🚗', servicios: '💡', salud: '💊', suplementos: '🥤', dependientes: '👪', educacion: '📚', seguros: '🛡️', mantenimiento: '🔧', contingencia: '🧯', negocio: '💼', discrecional: '🎉', deuda: '💳', fijo: '📌' };
+/** Ícono de cada categoría: los emojis de siempre, sobre un círculo de color suave. */
+export const catIcon = (k, size = 18) => `<span class="cat-svg cat-emoji c-${esc(String(k))}" style="font-size:${Math.round(size * 1.05)}px">${(E.CATEGORIAS_DIA[k] || [])[0] || EMOJI_FIJO[k] || '🧾'}</span>`;
 export const icon = (k, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || ''}</svg>`;
 
 /* --------------------------- Piezas visuales --------------------------- */

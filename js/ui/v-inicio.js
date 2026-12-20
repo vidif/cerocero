@@ -215,6 +215,7 @@ views.inicio = () => {
   const inf = E.freedomReport(planData(), p);
   const nombre = (state.data.perfil.nombre || '').split(' ')[0];
   return `
+    <div class="vista-inicio" role="group" aria-label="Cómo quieres ver tu información"><span>Ver:</span>${seg('vista', state.vista, [['sencilla', 'Sencilla'], ['detallada', 'Detallada']], 'aria-label="Tipo de vista"')}</div>
     <div class="det">${pageHead({ crumb: fdate(state.hoy, true), title: nombre ? `Hola, ${esc(nombre)}` : 'Tu resumen', sub: 'Tu ruta para quedar sin deudas, calculada con tus datos.', actions: '<a class="btn ghost sm" href="#informe">Cómo se calcula</a>' })}</div>
     <h1 class="sen sr-only">${nombre ? `Hola, ${esc(nombre)}` : 'Tu resumen'}</h1>
     ${tabsDe('inicio')}
