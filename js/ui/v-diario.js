@@ -91,6 +91,14 @@ export function dlgGastoDia(pre = {}) {
     const gastoId = String(fd.get('sobre') || '') || null;
     const nota = String(fd.get('nota') || '').trim().slice(0, 140);
     try { localStorage.setItem(KEY_ULTIMA, categoria); } catch { /* nada */ }
+    // ¿La nota habla de un pago fijo planeado (renta, luz, internet…)? Entonces se registra como ese pago del mes.
+    if (!editando) {
+      const fijo = E.pagoFijoDeNota(state.data, nota, fecha);
+      if (fijo && fijo.fechaProgramada) {
+        setTimeout(() => preguntarPagoFijo(fijo, { fecha, monto, categoria, nota, gastoId }), 0);
+        return;
+      }
+    }
     let t;
     if (editando) {
       t = Object.assign(editando, { fecha, monto, categoria, gastoId, editado: nowISO() });
@@ -136,6 +144,25 @@ export function dlgGastoDia(pre = {}) {
 }
 
 actions['gasto-rapido'] = (b) => dlgGastoDia({ categoria: b?.dataset?.cat, gastoId: b?.dataset?.sobre });
+/** El gasto parece ser un pago fijo planeado: se pregunta antes de registrarlo para no contarlo dos veces. */
+async function preguntarPagoFijo(fijo, x) {
+  const g = fijo.gasto;
+  const mes = (f) => ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(f.slice(5, 7)) - 1];
+  const msg = fijo.confirmado
+    ? `Ya confirmaste tu ${g.nombre} de ${mes(fijo.confirmado.fechaProgramada)} el ${fdate(fijo.confirmado.fecha)}. ¿Este pago es tu ${g.nombre} de ${mes(fijo.fechaProgramada)} (programado para el ${fdate(fijo.fechaProgramada)})?`
+    : `¿Este pago es tu ${g.nombre} de ${mes(fijo.fechaProgramada)} (programado para el ${fdate(fijo.fechaProgramada)})? Si es así, lo registramos como ${g.nombre} pagada y no se cuenta dos veces.`;
+  const es = await ask(msg, { ok: `Sí, es mi ${g.nombre}`, cancel: 'No, es otro gasto' });
+  if (es) {
+    state.data.transacciones.push({ id: S.uid('gr'), tipo: 'gasto_real', gastoId: g.id, fechaProgramada: fijo.fechaProgramada, fecha: x.fecha, monto: x.monto, nota: g.nombre, ...(x.nota && x.nota.toLowerCase() !== g.nombre.toLowerCase() ? { detalle: x.nota } : {}), creado: nowISO(), version: 1 });
+    commit('gasto_real', { mensaje: `${g.nombre} de ${mes(fijo.fechaProgramada)} registrada como pagada (${money(x.monto)})` });
+    return;
+  }
+  const t = { id: S.uid('gd'), tipo: 'gasto_dia', fecha: x.fecha, monto: x.monto, categoria: x.categoria, gastoId: x.gastoId || null, creado: nowISO(), version: 1 };
+  if (x.nota) t.nota = x.nota;
+  state.data.transacciones.push(t);
+  commit('gasto_dia', { id: t.id, monto: x.monto, categoria: x.categoria, mensaje: `Registraste ${money(x.monto)} en ${CAT[x.categoria][1].toLowerCase()}${x.gastoId ? '' : ' (fuera de tu plan)'}` });
+}
+
 actions['editar-gasto-dia'] = (b) => dlgGastoDia({ id: b.dataset.id });
 actions['borrar-gasto-dia'] = async (b) => {
   const t = state.data.transacciones.find((x) => x.id === b.dataset.id);

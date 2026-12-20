@@ -24,7 +24,7 @@ function fila(x) {
   const etiqueta = { dia: 'Del día', fijo: 'Gasto fijo', deuda: 'Pago de deuda' }[x.tipo];
   return `<li class="hi-i hi-${x.tipo}">
     <span class="hi-ic" aria-hidden="true">${x.icono}</span>
-    <div class="hi-t"><strong>${esc(x.nombre)}</strong><small>${etiqueta} · ${esc(x.categoria)}${x.detalle ? ` · ${esc(x.detalle)}` : ''}${x.recargo ? ` · incluye ${money(x.recargo)} de recargo` : ''}</small></div>
+    <div class="hi-t"><strong>${esc(x.nombre)}</strong><small>${etiqueta} · ${esc(x.categoria)}${x.detalle ? ` · ${esc(x.detalle)}` : ''}${x.programado ? ` · programado para el ${fdate(x.programado)}` : ''}${x.recargo ? ` · incluye ${money(x.recargo)} de recargo` : ''}</small></div>
     <span class="hi-m num">${money(x.monto)}</span>
     ${x.tipo === 'dia' ? `<button class="btn xs ghost" ${editar} aria-label="Editar">Editar</button>` : ''}
     ${x.duplicado ? `<div class="hi-dup">⚠️ Parece repetido: ya confirmaste <strong>${esc(x.duplicado.nombre)}</strong> por ${money(x.monto)} el ${fdate(x.duplicado.fecha)}, así que se está contando dos veces. <button class="btn xs" data-act="borrar-gasto-dia" data-id="${esc(x.id)}">Borrar este gasto del día</button></div>` : ''}

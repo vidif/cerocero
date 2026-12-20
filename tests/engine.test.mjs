@@ -795,3 +795,19 @@ test('historial marca como posible duplicado un gasto del día igual a un gasto 
   assert.equal(h.items.find((x) => x.id === 'gr').duplicado, undefined);
   assert.equal(E2.controlDe(d, d.gastos[0]), 'confirmar', 'la renta siempre se confirma');
 });
+
+test('pagoFijoDeNota: una nota con «renta» se relaciona con la Renta del mes', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.gastos.push({ id: 'r', nombre: 'Renta', categoria: 'renta', habitual: 340000, minimo: 340000, rec: { freq: 'mensual', inicio: '2026-12-15' } });
+  d.gastos.push({ id: 'i', nombre: 'Internet Totalplay', categoria: 'servicios', habitual: 65000, minimo: 65000, rec: { freq: 'mensual', inicio: '2026-12-24' } });
+  d.gastos.push({ id: 's', nombre: 'Súper', categoria: 'alimentacion', habitual: 100000, minimo: 100000, rec: { freq: 'semanal', inicio: '2026-12-14' } });
+  assert.equal(E2.pagoFijoDeNota(d, 'Pagué la renta', '2026-12-16').fechaProgramada, '2026-12-15');
+  assert.equal(E2.pagoFijoDeNota(d, 'totalplay', '2026-12-20').gasto.id, 'i');
+  assert.equal(E2.pagoFijoDeNota(d, 'súper de la semana', '2026-12-20'), null, 'los presupuestos que se van gastando no aplican');
+  assert.equal(E2.pagoFijoDeNota(d, 'tacos', '2026-12-20'), null);
+  d.transacciones.push({ id: 'x', tipo: 'gasto_real', gastoId: 'r', fechaProgramada: '2026-12-15', fecha: '2026-12-17', monto: 340000 });
+  const otra = E2.pagoFijoDeNota(d, 'renta', '2026-12-18');
+  assert.equal(otra.confirmado.fecha, '2026-12-17'); assert.equal(otra.fechaProgramada, '2027-01-15');
+});

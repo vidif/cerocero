@@ -1429,6 +1429,37 @@ export function withGoals(data, schedule) {
   return { ...data, extras: [...(data.extras || []), ...extras] };
 }
 
+/**
+ * Si la nota de un gasto del día menciona un pago fijo planeado (por ejemplo «renta», «luz», «Totalplay»),
+ * devuelve ese gasto y la fecha programada más cercana que todavía no confirmas. Así el gasto se registra
+ * como ese pago del mes y no se cuenta dos veces.
+ */
+export function pagoFijoDeNota(data, nota, fecha) {
+  const txt = normaliza(nota);
+  if (!txt || !isValidISO(fecha)) return null;
+  const { reales, omitidos } = resolucionesGasto(data);
+  for (const g of (data.gastos || []).filter((x) => !x.archivado && controlDe(data, x) === 'confirmar')) {
+    const palabras = normaliza(g.nombre).split(/[^a-z0-9ñ]+/).filter((w) => w.length >= 4 && !PALABRAS_VACIAS.has(w));
+    const esRentaG = g.categoria === 'renta' && /\b(renta|alquiler)\b/.test(txt);
+    if (!esRentaG && !palabras.some((w) => new RegExp(`\\b${w}\\b`).test(txt))) continue;
+    const fechas = expandRecurrence(g.rec, addDays(fecha, -40), addDays(fecha, 40));
+    const libres = fechas.filter((f) => !reales.has(claveGasto(g.id, f)) && !omitidos.has(claveGasto(g.id, f)));
+    const cerca = (xs) => xs.slice().sort((a, b) => Math.abs(daysBetween(a, fecha)) - Math.abs(daysBetween(b, fecha)))[0] || null;
+    const libre = cerca(libres);
+    const masCercana = cerca(fechas.filter((f) => !omitidos.has(claveGasto(g.id, f))));
+    const yaPagada = masCercana && reales.has(claveGasto(g.id, masCercana));
+    const futura = libres.filter((f) => f >= (masCercana || fecha)).sort()[0] || null;
+    return {
+      gasto: g,
+      fechaProgramada: yaPagada ? futura : libre,
+      confirmado: yaPagada ? { fechaProgramada: masCercana, fecha: reales.get(claveGasto(g.id, masCercana))?.fecha || masCercana } : null,
+    };
+  }
+  return null;
+}
+const normaliza = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const PALABRAS_VACIAS = new Set(['pago', 'gasto', 'mensual', 'casa', 'para', 'semanal', 'otro', 'otros']);
+
 /* ===================== Historial de gastos ===================== */
 
 /**
@@ -1449,7 +1480,7 @@ export function historialGastos(data, mes, { deudas = false } = {}) {
       items.push({ id: t.id, tipo: 'dia', fecha: t.fecha, monto: t.monto, icono, categoria: cat, nombre: t.nota || cat, detalle: g ? `del presupuesto ${g.nombre}` : '' });
     } else if (t.tipo === 'gasto_real') {
       const g = gastos.get(t.gastoId);
-      items.push({ id: t.id, tipo: 'fijo', fecha: t.fecha, monto: t.monto, icono: '📌', categoria: g ? CATEGORIA_FIJO[g.categoria] || 'Gastos fijos' : 'Gastos fijos', nombre: t.nota || g?.nombre || 'Gasto', detalle: t.fechaProgramada && t.fechaProgramada !== t.fecha ? `programado para el ${t.fechaProgramada}` : '' , recargo: t.recargo || 0 });
+      items.push({ id: t.id, tipo: 'fijo', fecha: t.fecha, monto: t.monto, icono: '📌', categoria: g ? CATEGORIA_FIJO[g.categoria] || 'Gastos fijos' : 'Gastos fijos', nombre: t.nota || g?.nombre || 'Gasto', detalle: t.detalle ? `«${t.detalle}»` : '', programado: t.fechaProgramada && t.fechaProgramada !== t.fecha ? t.fechaProgramada : null, recargo: t.recargo || 0 });
     } else if (deudas && t.tipo === 'pago_deuda') {
       const d = deus.get(t.debtId);
       items.push({ id: t.id, tipo: 'deuda', fecha: t.fecha, monto: t.monto, icono: '💳', categoria: 'Pagos de deudas', nombre: d?.alias || t.nota || 'Pago de deuda', detalle: t.parcial ? 'abono' : '', recargo: t.recargo || 0 });
