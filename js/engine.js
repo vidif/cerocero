@@ -442,13 +442,13 @@ export const CATEGORIAS_DIA = {
   super: ['🛒', 'Súper'], comida_fuera: ['🍽️', 'Comida fuera / restaurante'], tiendita: ['🏪', 'Tiendita'], antojos: ['🍩', 'Antojos'],
   transporte: ['🚗', 'Transporte / gasolina'], servicios: ['💡', 'Servicios (luz, agua, internet, gas)'], entretenimiento: ['🎬', 'Entretenimiento'], suscripciones: ['📺', 'Suscripciones'],
   celular: ['📱', 'Recarga / celular'], salud: ['💊', 'Salud (consulta, medicinas)'], suplementos: ['🥤', 'Suplementos'], hogar: ['🏠', 'Hogar'], ropa: ['👕', 'Ropa y cuidado personal'],
-  regalos: ['🎁', 'Regalos'], mascotas: ['🐾', 'Mascotas'], negocio: ['💼', 'Negocio'], otro: ['✳️', 'Otro'],
+  regalos: ['🎁', 'Regalos'], mascotas: ['🐾', 'Mascotas'], viajes: ['✈️', 'Viajes (pasajes, hotel, casetas)'], negocio: ['💼', 'Negocio'], otro: ['✳️', 'Otro'],
 };
 /** Qué gastos planeados pueden ser el «sobre» de cada categoría del día (para sugerirlo). */
 export const SOBRE_SUGERIDO = {
   super: ['alimentacion'], comida_fuera: ['discrecional'], tiendita: ['alimentacion'], antojos: ['discrecional'],
   transporte: ['transporte'], servicios: ['servicios'], entretenimiento: ['discrecional'], suscripciones: ['servicios', 'discrecional'], celular: ['servicios'],
-  salud: ['salud'], suplementos: ['suplementos'], hogar: ['vivienda', 'mantenimiento'], ropa: ['discrecional'], regalos: ['discrecional'], mascotas: ['dependientes'], negocio: ['negocio'], otro: [],
+  salud: ['salud'], suplementos: ['suplementos'], hogar: ['vivienda', 'mantenimiento'], ropa: ['discrecional'], regalos: ['discrecional'], mascotas: ['dependientes'], viajes: ['viajes', 'discrecional'], negocio: ['negocio'], otro: [],
 };
 
 const gastosDia = (data) => (data.transacciones || []).filter((t) => t.tipo === 'gasto_dia' && isValidISO(t.fecha) && Number.isInteger(t.monto) && t.monto > 0);
@@ -1519,7 +1519,7 @@ export function historialGastos(data, mes, { deudas = false } = {}) {
     fijos: suma('fijo'), delDia: suma('dia'), deudas: suma('deuda'),
   };
 }
-const CATEGORIA_FIJO = { renta: 'Renta', vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte', servicios: 'Servicios', salud: 'Salud', suplementos: 'Suplementos', dependientes: 'Dependientes', educacion: 'Educación', seguros: 'Seguros', mantenimiento: 'Mantenimiento', contingencia: 'Contingencia', negocio: 'Negocio', discrecional: 'Gustos y salidas' };
+const CATEGORIA_FIJO = { renta: 'Renta', vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte', servicios: 'Servicios', salud: 'Salud', suplementos: 'Suplementos', dependientes: 'Dependientes', educacion: 'Educación', seguros: 'Seguros', mantenimiento: 'Mantenimiento', viajes: 'Viajes', contingencia: 'Contingencia', negocio: 'Negocio', discrecional: 'Gustos y salidas' };
 
 /* ===================== Reconocimientos ===================== */
 

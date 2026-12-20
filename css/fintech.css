@@ -127,3 +127,4 @@ h1 { font-weight: 800; letter-spacing: -.03em; }
 .hi-cf { color: var(--muted); font-size: .78rem; font-weight: 600; }
 .hi-cd strong { display: block; font-weight: 600; } .hi-cd small { display: block; color: var(--muted); font-size: .74rem; }
 .hi-cat-tot { font-weight: 800; }
+.c-viajes { background: #e0f2fe !important; }

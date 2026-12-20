@@ -38,6 +38,7 @@ const PALABRAS_SOBRE = {
   antojos: /antojo|salidas|dulce|caf[eé]/i,
   transporte: /gasolina|transporte|cami[oó]n|uber|didi|taxi|pasaje|auto|carro/i,
   servicios: /\bluz\b|cfe|\bagua\b|japac|internet|totalplay|telmex|izzi|megacable|\bgas\b|cable|servicio/i,
+  viajes: /viaje|vacaci|hotel|vuelo|pasaje|cami[oó]n|caseta/i,
   entretenimiento: /entretenimiento|salidas|cine|diversi[oó]n/i,
   suscripciones: /suscrip|netflix|spotify|streaming|disney|prime|hbo|max|youtube/i,
   celular: /celular|recarga|tel[eé]fono|plan de datos|telcel|at&t|movistar|bait/i,

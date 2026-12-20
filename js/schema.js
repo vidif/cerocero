@@ -145,5 +145,5 @@ export const esSuplemento = (t) => /herbalife|suplement|prote[ií]na|vitamina|ba
 export const CATEGORIAS_GASTO = {
   renta: 'Renta', vivienda: 'Vivienda', alimentacion: 'Alimentación', transporte: 'Transporte laboral', servicios: 'Servicios',
   salud: 'Salud (consulta, medicinas)', suplementos: 'Suplementos (Herbalife, proteína, vitaminas)', dependientes: 'Dependientes', educacion: 'Educación esencial', seguros: 'Seguros',
-  mantenimiento: 'Mantenimiento', contingencia: 'Contingencia', negocio: 'Negocio (renta de local, insumos, servicios del negocio)', discrecional: 'Discrecional',
+  mantenimiento: 'Mantenimiento', viajes: 'Viajes', contingencia: 'Contingencia', negocio: 'Negocio (renta de local, insumos, servicios del negocio)', discrecional: 'Discrecional',
 };
