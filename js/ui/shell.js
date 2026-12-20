@@ -48,10 +48,11 @@ function franja(route, al) {
 /** Botón central «+»: hoja con lo que más se registra, a un toque desde cualquier pantalla. */
 const RAPIDAS = [
   ['gasto-rapido', 'plus', 'Gasto del día', 'La tiendita, la cena, la recarga…', 'destacada'],
-  ['nueva-deuda', 'debt', 'Deuda o préstamo', 'Tarjeta, crédito, préstamo de alguien'],
-  ['nuevo-ingreso', 'income', 'Ingreso', 'Sueldo, pensión, ventas'],
-  ['nuevo-gasto', 'life', 'Gasto fijo', 'Renta, luz, internet, colegiatura'],
+  ['pagar-gasto-fijo', 'life', 'Pagar un gasto fijo', 'Renta, luz, internet… con tu dinero o a crédito'],
+  ['nueva-deuda', 'debt', 'Nueva deuda o préstamo', 'Tarjeta, crédito, préstamo de alguien'],
+  ['nuevo-ingreso', 'income', 'Nuevo ingreso', 'Sueldo, pensión, ventas'],
   ['resumen-pagos', 'bell', 'Enviar resumen de pagos', 'Por WhatsApp o copiar'],
+  ['nuevo-gasto', 'plus', 'Programar un gasto fijo nuevo', 'Algo que pagarás cada mes, semana…'],
 ];
 function hojaRapida() {
   if (!state.atajosAbiertos) return '';

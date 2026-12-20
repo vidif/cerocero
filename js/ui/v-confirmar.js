@@ -140,6 +140,21 @@ actions['gasto-control'] = (b) => {
 };
 
 /** Bloque para el detalle de un gasto planeado en Estilo de vida. */
+/** Desde el botón «+»: elegir cuál gasto fijo pagaste y registrarlo (con tu dinero o a crédito). */
+actions['pagar-gasto-fijo'] = () => {
+  const fijos = (state.data.gastos || []).filter((g) => !g.archivado && E.controlDe(state.data, g) === 'confirmar')
+    .map((g) => ({ g, f: proximaSinConfirmar(g), monto: E.budgetAmount(g, state.data.perfil.nivelPresupuesto || 'habitual') }))
+    .sort((a, b) => (a.f || '9') < (b.f || '9') ? -1 : 1);
+  openDialog('¿Cuál gasto fijo pagaste?', fijos.length ? `
+    <p class="small muted">Elige el gasto. En el siguiente paso pones cuánto pagaste, el día y si fue con tu dinero o a crédito.</p>
+    <ul class="plain pgf-lista">${fijos.map(({ g, f, monto }) => `<li>${f
+      ? `<button type="button" class="pgf-i" data-act="gasto-otra" data-id="${esc(g.id)}" data-f="${f}"><span><strong>${esc(g.nombre)}</strong><small>${f < state.hoy ? 'tocaba' : f === state.hoy ? 'toca hoy,' : 'toca'} el ${fdate(f, true)}</small></span><span class="num">${money(monto)}</span></button>`
+      : `<div class="pgf-i al-dia"><span><strong>${esc(g.nombre)}</strong><small>al día: no tiene fechas pendientes cercanas</small></span><span class="num">${money(monto)}</span></div>`}</li>`).join('')}</ul>
+    <p class="tiny">¿No está en la lista? <button type="button" class="link" data-act="nuevo-gasto">Programa un gasto fijo nuevo</button>.</p>`
+    : `<p>Todavía no tienes gastos fijos programados (renta, luz, internet…).</p><button type="button" class="btn primary" data-act="nuevo-gasto">Programar un gasto fijo</button>`,
+  () => true, { submitLabel: 'Cerrar' });
+};
+
 /** La fecha programada sin confirmar más cercana (pasada o hasta 40 días adelante). */
 function proximaSinConfirmar(g) {
   const { reales, omitidos } = E.resolucionesGasto(state.data);

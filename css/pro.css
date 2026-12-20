@@ -171,3 +171,8 @@ body { font-size: 15.5px; }
 .hi-deuda .hi-ic { background: var(--alr-claro); }
 .hi-dup { grid-column: 1 / -1; background: var(--alr-claro); color: var(--alr-t); border-radius: 10px; padding: .5rem .7rem; font-size: .82rem; }
 .hi-dup .btn { margin-top: .4rem; display: inline-block; }
+.pgf-lista { display: grid; gap: .45rem; margin: .5rem 0; }
+.pgf-i { appearance: none; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: .6rem; text-align: left; padding: .7rem .8rem; border: 1px solid var(--borde); border-radius: 12px; background: var(--papel); color: var(--tinta); font: inherit; cursor: pointer; }
+.pgf-i:hover { background: var(--soft); }
+.pgf-i strong { display: block; } .pgf-i small { display: block; color: var(--muted); font-size: .8rem; }
+.pgf-i.al-dia { opacity: .6; cursor: default; }
