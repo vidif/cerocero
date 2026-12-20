@@ -744,6 +744,8 @@ export function buildEvents(data, desde, hasta, escenario) {
     // «No lo gasté» no mueve dinero; el pospuesto se resta en su nueva fecha (arriba).
     if (t.tipo === 'gasto_omitido') continue;
     if (t.tipo === 'gasto_real') {
+      // Pagado con un crédito: el servicio quedó pagado, pero tu dinero sale después en los pagos de esa deuda.
+      if (t.credito) continue;
       ev.push({ fecha: t.fecha, monto: -Math.abs(t.monto), tipo: 'gasto', refId: t.gastoId, txId: t.id, etiqueta: `${t.nota || 'Gasto'} (real)`, real: true });
       continue;
     }
@@ -1480,7 +1482,7 @@ export function historialGastos(data, mes, { deudas = false } = {}) {
       items.push({ id: t.id, tipo: 'dia', fecha: t.fecha, monto: t.monto, icono, categoria: cat, nombre: t.nota || cat, detalle: g ? `del presupuesto ${g.nombre}` : '' });
     } else if (t.tipo === 'gasto_real') {
       const g = gastos.get(t.gastoId);
-      items.push({ id: t.id, tipo: 'fijo', fecha: t.fecha, monto: t.monto, icono: '📌', categoria: g ? CATEGORIA_FIJO[g.categoria] || 'Gastos fijos' : 'Gastos fijos', nombre: t.nota || g?.nombre || 'Gasto', detalle: t.detalle ? `«${t.detalle}»` : '', programado: t.fechaProgramada && t.fechaProgramada !== t.fecha ? t.fechaProgramada : null, recargo: t.recargo || 0 });
+      items.push({ id: t.id, tipo: 'fijo', fecha: t.fecha, monto: t.monto, icono: '📌', categoria: g ? CATEGORIA_FIJO[g.categoria] || 'Gastos fijos' : 'Gastos fijos', nombre: t.nota || g?.nombre || 'Gasto', detalle: [t.detalle ? `«${t.detalle}»` : '', t.credito ? `pagado a crédito${deus.get(t.credito) ? ` (${deus.get(t.credito).alias})` : ''}` : ''].filter(Boolean).join(' · '), credito: !!t.credito, programado: t.fechaProgramada && t.fechaProgramada !== t.fecha ? t.fechaProgramada : null, recargo: t.recargo || 0 });
     } else if (deudas && t.tipo === 'pago_deuda') {
       const d = deus.get(t.debtId);
       items.push({ id: t.id, tipo: 'deuda', fecha: t.fecha, monto: t.monto, icono: '💳', categoria: 'Pagos de deudas', nombre: d?.alias || t.nota || 'Pago de deuda', detalle: t.parcial ? 'abono' : '', recargo: t.recargo || 0 });
@@ -1506,11 +1508,14 @@ export function historialGastos(data, mes, { deudas = false } = {}) {
     const c = porCat.get(x.categoria) || { categoria: x.categoria, icono: x.icono, total: 0, veces: 0 };
     c.total += x.monto; c.veces += 1; porCat.set(x.categoria, c);
   }
-  const suma = (tipo) => items.filter((x) => x.tipo === tipo).reduce((a, x) => a + x.monto, 0);
+  // Si se incluyen los pagos de deudas, lo pagado a crédito no se suma otra vez: su dinero sale en esos pagos.
+  const cuenta = (x) => !(deudas && x.credito);
+  const suma = (tipo) => items.filter((x) => x.tipo === tipo && cuenta(x)).reduce((a, x) => a + x.monto, 0);
   return {
     mes, desde, hasta, items, dias,
     categorias: [...porCat.values()].sort((a, b) => b.total - a.total),
-    total: items.reduce((a, x) => a + x.monto, 0),
+    total: items.filter(cuenta).reduce((a, x) => a + x.monto, 0),
+    aCredito: items.filter((x) => x.credito).reduce((a, x) => a + x.monto, 0),
     fijos: suma('fijo'), delDia: suma('dia'), deudas: suma('deuda'),
   };
 }

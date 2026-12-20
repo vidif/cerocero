@@ -30,6 +30,7 @@ export function listaPorConfirmar(max = 50) {
         <div class="gpc-acc">
           <button class="btn primary sm" data-act="gasto-si" data-id="${esc(x.gastoId)}" data-f="${x.fechaProgramada}">Sí, ${money(x.monto)}</button>
           <button class="btn sm" data-act="gasto-otra" data-id="${esc(x.gastoId)}" data-f="${x.fechaProgramada}">Otra cantidad</button>
+          <button class="btn sm" data-act="gasto-otra" data-credito="1" data-id="${esc(x.gastoId)}" data-f="${x.fechaProgramada}">Lo pagué a crédito</button>
           <button class="btn ghost sm" data-act="gasto-no" data-id="${esc(x.gastoId)}" data-f="${x.fechaProgramada}">No lo gasté</button>
         </div>
       </li>`).join('')}</ul>
@@ -52,10 +53,19 @@ actions['gasto-si'] = (b) => {
 actions['gasto-otra'] = (b) => {
   const x = buscar(b.dataset.id, b.dataset.f);
   if (!x) return;
-  openDialog(`¿Cuánto fue ${x.nombre}?`, `
+  const aCredito = b.dataset.credito === '1';
+  const deudas = (state.data.deudas || []).filter((d) => !d.archivado && !d.simulado);
+  openDialog(aCredito ? `${x.nombre}: pagado a crédito` : `¿Cuánto fue ${x.nombre}?`, `
     <p class="small muted">Planeado: ${money(x.monto)} para el ${fdate(x.fechaProgramada, true)}.</p>
     ${field({ name: 'monto', label: 'Lo que pagaste en total', type: 'money', value: x.monto, required: true })}
     ${field({ name: 'fecha', label: 'Día en que lo pagaste', type: 'date', value: x.fecha <= state.hoy ? x.fecha : state.hoy, required: true })}
+    <fieldset class="field" data-field="como"><legend>¿Con qué lo pagaste?</legend>
+      <label class="radio"><input type="radio" name="como" value="dinero" ${aCredito ? '' : 'checked'}> <span>Con mi dinero (efectivo, débito, transferencia)</span></label>
+      <label class="radio"><input type="radio" name="como" value="credito" ${aCredito ? 'checked' : ''}> <span>Con un crédito o préstamo: el servicio quedó pagado y yo pago la deuda después</span></label>
+    </fieldset>
+    <div class="field" data-field="credito" id="campo-credito" ${aCredito ? '' : 'hidden'}><label for="f_cred">¿Con cuál deuda?</label>
+      <select id="f_cred" name="credito">${deudas.map((d) => `<option value="${esc(d.id)}">${esc(d.alias)}</option>`).join('')}<option value="pendiente">Todavía no la registro en Deudas</option></select>
+      <small class="help">Tu dinero no se resta hoy: sale en los pagos que tengas programados para esa deuda.</small></div>
     ${field({ name: 'recargo', label: 'De ese total, ¿cuánto fue recargo o multa? (opcional)', type: 'money', value: x.recargo || '', help: 'Solo si te cobraron por pagar tarde.' })}`,
   (fd, errs) => {
     const monto = rMoney(fd, 'monto', errs, { required: true });
@@ -65,11 +75,21 @@ actions['gasto-otra'] = (b) => {
     if (fecha && fecha > state.hoy) errs.fecha = 'Solo se confirma lo que ya pagaste.';
     if (recargo && monto && recargo > monto) errs.recargo = 'No puede ser mayor al total.';
     if (Object.keys(errs).length) return false;
+    const credito = fd.get('como') === 'credito' ? String(fd.get('credito') || 'pendiente') : null;
     quitarPrevios(x.gastoId, x.fechaProgramada);
-    state.data.transacciones.push({ id: S.uid('gr'), tipo: 'gasto_real', gastoId: x.gastoId, fechaProgramada: x.fechaProgramada, fecha, monto, ...(recargo ? { recargo } : {}), nota: x.nombre, creado: nowISO(), version: 1 });
+    state.data.transacciones.push({ id: S.uid('gr'), tipo: 'gasto_real', gastoId: x.gastoId, fechaProgramada: x.fechaProgramada, fecha, monto, ...(recargo ? { recargo } : {}), ...(credito ? { credito } : {}), nota: x.nombre, creado: nowISO(), version: 1 });
     const dif = monto - E.budgetAmount(x.gasto, state.data.perfil.nivelPresupuesto || 'habitual');
-    commit('confirmar_gasto', { id: x.gastoId, mensaje: `${x.nombre}: ${money(monto)} (${dif === 0 ? 'igual a lo planeado' : dif > 0 ? `${money(dif)} más de lo planeado` : `${money(-dif)} menos de lo planeado`})` });
-  }, { submitLabel: 'Confirmar' });
+    const deuda = credito && credito !== 'pendiente' ? deudas.find((d) => d.id === credito) : null;
+    commit('confirmar_gasto', { id: x.gastoId, mensaje: credito
+      ? `${x.nombre} pagado a crédito (${money(monto)})${deuda ? `: tu dinero sale en los pagos de ${deuda.alias}` : '. Registra esa deuda en Deudas para que tu plan la tome en cuenta'}`
+      : `${x.nombre}: ${money(monto)} (${dif === 0 ? 'igual a lo planeado' : dif > 0 ? `${money(dif)} más de lo planeado` : `${money(-dif)} menos de lo planeado`})` });
+  }, {
+    submitLabel: 'Confirmar',
+    onReady: (form) => {
+      const campo = form.querySelector('#campo-credito');
+      form.querySelectorAll('[name=como]').forEach((r) => r.addEventListener('change', () => { campo.hidden = form.querySelector('[name=como]:checked')?.value !== 'credito'; }));
+    },
+  });
 };
 
 actions['gasto-no'] = (b) => {
@@ -120,6 +140,14 @@ actions['gasto-control'] = (b) => {
 };
 
 /** Bloque para el detalle de un gasto planeado en Estilo de vida. */
+/** La fecha programada sin confirmar más cercana (pasada o hasta 40 días adelante). */
+function proximaSinConfirmar(g) {
+  const { reales, omitidos } = E.resolucionesGasto(state.data);
+  return E.expandRecurrence(g.rec, E.addDays(state.hoy, -40), E.addDays(state.hoy, 40))
+    .filter((f) => !reales.has(`${g.id}|${f}`) && !omitidos.has(`${g.id}|${f}`))
+    .sort((a, b) => Math.abs(E.daysBetween(a, state.hoy)) - Math.abs(E.daysBetween(b, state.hoy)))[0] || null;
+}
+
 export function bloqueControl(g) {
   const ctrl = E.controlDe(state.data, g);
   const hist = (state.data.transacciones || []).filter((t) => (t.tipo === 'gasto_real' || t.tipo === 'gasto_omitido') && t.gastoId === g.id)
@@ -131,6 +159,7 @@ export function bloqueControl(g) {
     <div class="seg ctrl-seg"><button type="button" class="${ctrl === 'confirmar' ? 'on' : ''}" data-act="gasto-control" data-id="${esc(g.id)}" data-v="confirmar">Confirmo cada fecha</button><button type="button" class="${ctrl === 'sobre' ? 'on' : ''}" data-act="gasto-control" data-id="${esc(g.id)}" data-v="sobre">Con Gasto diario</button></div>
     ${ctrl === 'confirmar' ? `
       ${pend.length ? `<p class="small danger-t">${pend.length} ${pend.length === 1 ? 'fecha por confirmar' : 'fechas por confirmar'}. <a href="#alertas">Confirmar</a></p>` : ''}
+      ${(() => { const f = proximaSinConfirmar(g); return f ? `<p class="small">Próxima fecha: ${fdate(f, true)}. <button type="button" class="link" data-act="gasto-otra" data-id="${esc(g.id)}" data-f="${f}">Ya lo pagué</button> · <button type="button" class="link" data-act="gasto-otra" data-credito="1" data-id="${esc(g.id)}" data-f="${f}">Lo pagué a crédito</button></p>` : ''; })()}
       ${hist.length ? `<ul class="plain ctrl-hist">${hist.map((t) => {
         const txt = t.tipo === 'gasto_real' ? `${money(t.monto)}${t.monto !== plan ? ` <span class="${t.monto > plan ? 'danger-t' : 'ok-t'}">(${t.monto > plan ? '+' : '−'}${money(Math.abs(t.monto - plan))})</span>` : ' <span class="muted">(igual)</span>'}${t.recargo ? ` · ${money(t.recargo)} de recargo` : ''}` : t.motivo === 'despues' ? `pospuesto al ${fdate(t.fechaNueva)}` : 'no se hizo';
         return `<li class="row-between"><span><strong>${fdate(t.fechaProgramada)}</strong> · ${txt}</span><button type="button" class="link" data-act="gasto-deshacer" data-id="${esc(t.id)}">Deshacer</button></li>`;

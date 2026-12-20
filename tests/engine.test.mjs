@@ -811,3 +811,19 @@ test('pagoFijoDeNota: una nota con «renta» se relaciona con la Renta del mes',
   const otra = E2.pagoFijoDeNota(d, 'renta', '2026-12-18');
   assert.equal(otra.confirmado.fecha, '2026-12-17'); assert.equal(otra.fechaProgramada, '2027-01-15');
 });
+
+test('gasto fijo pagado a crédito: queda confirmado pero no resta dinero hoy', async () => {
+  const E2 = await import('../js/engine.js');
+  const S2 = await import('../js/schema.js');
+  const d = S2.emptyDataset();
+  d.perfil.fechaInicial = '2026-12-01'; d.perfil.saldoInicial = 500000;
+  d.gastos.push({ id: 'i', nombre: 'Internet', categoria: 'servicios', habitual: 65000, minimo: 65000, rec: { freq: 'mensual', inicio: '2026-12-10' } });
+  d.deudas.push({ id: 'j', alias: 'Janet paga después', calendario: 'recurrente', cuota: 65000, rec: { freq: 'mensual', inicio: '2027-01-05', veces: 1 } });
+  d.transacciones.push({ id: 'c', tipo: 'gasto_real', gastoId: 'i', fechaProgramada: '2026-12-10', fecha: '2026-12-08', monto: 65000, credito: 'j' });
+  const p = E2.project(d, { hoy: '2026-12-15', escenario: 'conservador' });
+  assert.equal(p.dias.find((x) => x.fecha === '2026-12-15').cierre, 500000, 'el internet a crédito no resta hoy');
+  assert.equal(E2.gastosPorConfirmar(d, '2026-12-15').filter((x) => x.gastoId === 'i').length, 0, 'ya está confirmado');
+  const h = E2.historialGastos(d, '2026-12');
+  assert.equal(h.total, 65000); assert.equal(h.aCredito, 65000);
+  assert.match(h.items[0].detalle, /a crédito \(Janet paga después\)/);
+});

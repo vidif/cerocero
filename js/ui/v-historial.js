@@ -37,7 +37,7 @@ views.historial = () => {
   const h = E.historialGastos(state.data, mes, { deudas: !!state.histDeudas });
   const items = h.items.filter((x) => filtro === 'todo' || x.tipo === filtro || (x.tipo === 'deuda' && filtro === 'todo'));
   const dias = h.dias.map((d) => ({ ...d, items: d.items.filter((x) => items.includes(x)) })).map((d) => ({ ...d, total: d.items.reduce((a, x) => a + x.monto, 0) })).filter((d) => d.items.length);
-  const total = items.reduce((a, x) => a + x.monto, 0);
+  const total = items.filter((x) => !(state.histDeudas && x.credito)).reduce((a, x) => a + x.monto, 0);
   const cats = h.categorias.map((c) => ({ ...c, total: items.filter((x) => x.categoria === c.categoria).reduce((a, x) => a + x.monto, 0) })).filter((c) => c.total > 0);
   const maxCat = Math.max(1, ...cats.map((c) => c.total));
   const chips = Array.from({ length: 7 }, (_, i) => mesMas(state.hoy.slice(0, 7), i - 5));
@@ -63,6 +63,7 @@ views.historial = () => {
         <div class="cuadre-t"><span>= Total de ${nombreMes(mes)}</span><span class="num">${money(h.total)}</span></div>
       </div>
       ${dups.length ? `<p class="mes-ajuste warn">⚠️ ${dups.length === 1 ? 'Hay un gasto que parece repetido' : `Hay ${dups.length} gastos que parecen repetidos`} (${money(dups.reduce((a, x) => a + x.monto, 0))}). Revísalo abajo en Día por día.</p>` : ''}
+      ${h.aCredito ? `<p class="small muted">Incluye ${money(h.aCredito)} que pagaste a crédito.${state.histDeudas ? ' Como estás sumando los pagos de deudas, no se cuentan dos veces.' : ''}</p>` : ''}
       <label class="check hi-deudas"><input type="checkbox" data-act="hist-deudas" ${state.histDeudas ? 'checked' : ''}> <span>Incluir pagos de deudas</span></label>
     </section>
 
