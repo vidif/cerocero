@@ -644,14 +644,27 @@ actions['editar-saldo'] = () => {
   const actual = state.proj?.ok ? state.proj.liquidoHoy : p.saldoInicial;
   openDialog('¿Cuánto dinero tienes hoy?', `
     <p class="small muted">Escribe lo que tienes realmente hoy entre efectivo y cuentas (sin tarjetas de crédito). Tu plan se recalcula desde hoy con este monto.</p>
+    <p class="small muted">¿Tienes dinero en inversiones (acciones, cripto)? Súmalo solo si lo puedes sacar y usar cuando lo necesites.</p>
     ${field({ name: 'saldo', label: 'Dinero que tengo hoy', type: 'money', value: actual, required: true })}
     ${field({ name: 'reserva', label: 'De eso, cuánto quieres guardar sin tocar (reserva)', type: 'money', value: p.reservaProtegida || 0, help: 'Puede ser 0. CERO no cuenta este dinero para gastar.' })}
-    <p class="tiny">Antes: ${money(p.saldoInicial)} registrados el ${fdate(p.fechaInicial)}.</p>
+    <p class="tiny">Según CERO tienes ${money(actual)} hoy. Último saldo que escribiste: ${money(p.saldoInicial)} el ${fdate(p.fechaInicial)}.</p>
+    <p class="small saldo-dif" aria-live="polite"></p>
   `, (fd, errs) => {
     const saldo = rMoney(fd, 'saldo', errs, { required: true });
     const reserva = rMoney(fd, 'reserva', errs) || 0;
     if (Object.keys(errs).length) return false;
     Object.assign(p, { saldoInicial: saldo, reservaProtegida: reserva, fechaInicial: state.hoy, conciliadoEn: nowISO() });
     commit('conciliar_saldo', { saldo });
-  }, { submitLabel: 'Guardar' });
+  }, { submitLabel: 'Guardar', onReady: (form) => {
+    const inp = form.querySelector('[name=saldo]'); const out = form.querySelector('.saldo-dif');
+    const ver = () => {
+      const c = E.toCents(inp.value);
+      if (c === null || !Number.isInteger(actual) || c === actual) { out.textContent = ''; return; }
+      out.innerHTML = c < actual
+        ? `Tienes <strong>${money(actual - c)} menos</strong> de lo que CERO calculaba. Pasa cuando hay gastos que no se registraron. Desde hoy se cuenta con lo real.`
+        : `Tienes <strong>${money(c - actual)} más</strong> de lo que CERO calculaba. Desde hoy se cuenta con lo real.`;
+    };
+    inp.addEventListener('input', ver);
+    inp.select?.();
+  } });
 };

@@ -57,7 +57,7 @@ function agendaMeses(p) {
       </ul></div>` : '';
       const cuerpo = `${metasDelMes(m.mes)}
         <table class="stmt"><tbody>
-          <tr><th scope="row">${m.desde.slice(8) === '01' ? `Traes del mes anterior<small class="stmt-n">lo que te quedó en ${MESES_L[(mm + 10) % 12].toLowerCase()}</small>` : `Tu dinero al ${fdate(m.desde)}<small class="stmt-n">con lo que empiezas</small>`}</th><td>${signed(m.inicio)}</td></tr>
+          <tr><th scope="row">${m.desde.slice(8) === '01' ? `Traes del mes anterior<small class="stmt-n">lo que te quedó en ${MESES_L[(mm + 10) % 12].toLowerCase()}</small>` : `Tu dinero al ${fdate(m.desde)}<small class="stmt-n">con lo que empiezas · <button type="button" class="link" data-act="editar-saldo">¿No es lo que tienes? Actualízalo</button></small>`}</th><td>${signed(m.inicio)}</td></tr>
           ${fila('+ Ingresos', m.ingresos, 'pos')}${fila('+ Préstamo (prestado)', m.prestamos, 'pos')}${fila('+ Movimientos reales', m.otrosMas, 'pos')}
           ${fila('− Vida', m.vida)}${fila(`− Deudas${m.pagosDeuda ? ` (${m.pagosDeuda} pago${m.pagosDeuda > 1 ? 's' : ''})` : ''}`, m.deudas)}${fila('− Compras programadas', m.compras)}${fila('− Movimientos reales', m.otrosMenos)}
           <tr class="tot saldo-fin"><th scope="row">= ${m.cierre < 0 ? 'Te falta' : 'Saldo a favor'} al cerrar ${MESES_L[mm - 1].toLowerCase()}<small class="stmt-n">${m.cierre < 0 ? 'te hace falta para cubrir el mes' : `esto pasa a ${MESES_L[mm % 12].toLowerCase()} como punto de partida`}</small></th><td class="${m.cierre < 0 ? 'neg' : 'pos'}">${signed(m.cierre)}</td></tr>

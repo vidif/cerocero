@@ -52,6 +52,7 @@ const RAPIDAS = [
   ['pagar-gasto-fijo', 'life', 'Pagar un gasto fijo', 'Renta, luz, internet… con tu dinero o a crédito'],
   ['nueva-deuda', 'debt', 'Nueva deuda o préstamo', 'Tarjeta, crédito, préstamo de alguien'],
   ['nuevo-ingreso', 'income', 'Nuevo ingreso', 'Sueldo, pensión, ventas'],
+  ['editar-saldo', 'wallet', 'Actualizar cuánto tengo hoy', 'Si tu dinero real no coincide con CERO'],
   ['resumen-pagos', 'bell', 'Enviar resumen de pagos', 'Por WhatsApp o copiar'],
   ['nuevo-gasto', 'plus', 'Programar un gasto fijo nuevo', 'Algo que pagarás cada mes, semana…'],
 ];
