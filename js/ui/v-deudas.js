@@ -154,8 +154,18 @@ actions['ver-deuda'] = (b) => {
 
 /* ------------------------------ Formulario ------------------------------ */
 
+/** Una fila de la tabla de pagos: fecha (calendario) + monto + quitar. */
+function filaTabla(r, i) {
+  return `<div class="fecha-row"><input type="date" name="tabla_f" value="${esc(r.fecha || '')}" aria-label="Fecha del pago ${i + 1}"><span class="money-in fecha-monto"><span aria-hidden="true">$</span><input name="tabla_m" inputmode="decimal" placeholder="Monto" value="${Number.isInteger(r.monto) ? E.fromCents(r.monto) : ''}" aria-label="Monto del pago ${i + 1}"></span><button type="button" class="icon-btn" data-tabla-del aria-label="Quitar este pago">${icon('close')}</button></div>`;
+}
+
 function dlgDeuda(x = {}) {
-  const tablaTxt = (x.tabla || []).map((r) => `${r.fecha}, ${E.fromCents(r.monto)}`).join('\n');
+  // Pagos de la tabla. Si la deuda venía con pago fijo, se proponen sus próximas fechas para solo ajustarlas.
+  let filasTabla = (x.tabla || []).map((r) => ({ fecha: r.fecha, monto: r.monto }));
+  if (!filasTabla.length && x.id && x.rec && x.cuota) {
+    try { filasTabla = E.debtInstallments(x, '1900-01-01', E.addMonthsClamped(state.hoy, 24)).slice(0, 60).map((c) => ({ fecha: c.fecha, monto: c.monto })); } catch { filasTabla = []; }
+  }
+  if (!filasTabla.length) filasTabla = [{ fecha: '', monto: null }];
   openDialog(x.id ? 'Editar deuda' : 'Nueva deuda', `
     ${field({ name: 'alias', label: 'Nombre corto', type: 'text', value: x.alias, required: true })}
     ${field({ name: 'acreedor', label: 'Acreedor', type: 'text', value: x.acreedor })}
@@ -166,9 +176,16 @@ function dlgDeuda(x = {}) {
       ${field({ name: 'sinIva', label: 'Mi tarjeta no cobra IVA sobre intereses', type: 'checkbox', value: x.sinIva })}</div>
     <div class="cal-rec">
       ${field({ name: 'cuota', label: 'Monto de cada pago', type: 'money', value: x.cuota, help: 'En tarjeta revolvente: lo que vas a pagar cada mes (no el mínimo, si puedes más).' })}
-      ${recFields(x.rec, { legend: 'Calendario de pagos', inicio: 'Próximo pago', veces: 'Pagos restantes', nota: 'Indica pagos restantes o fecha final; sin eso no hay fecha de libertad.', montoPorFecha: true })}
+      ${recFields(x.rec || {}, { legend: 'Calendario de pagos', inicio: 'Próximo pago', veces: 'Pagos restantes', nota: 'Indica pagos restantes o fecha final; sin eso no hay fecha de libertad.', montoPorFecha: true })}
     </div>
-    <div class="cal-tabla">${field({ name: 'tabla', label: 'Una línea por pago: fecha, monto', type: 'textarea', rows: 5, value: tablaTxt, placeholder: '2027-01-15, 1500\n2027-02-15, 1500' })}</div>
+    <div class="cal-tabla field" data-field="tabla">
+      <label>Pagos</label>
+      <p class="small">Toca la fecha para elegirla en el calendario y escribe cuánto pagas ese día.</p>
+      <div class="tabla-lista">${filasTabla.map((r, i) => filaTabla(r, i)).join('')}</div>
+      <button type="button" class="btn sm" data-tabla-add>${icon('plus')} Agregar pago</button>
+      <p class="small tabla-total" aria-live="polite"></p>
+      <p class="ferr" hidden></p>
+    </div>
     ${field({ name: 'recargo', label: 'Recargo por pago tardío (opcional)', type: 'money', value: x.recargo, help: 'Lo que te cobran si pagas después de la fecha. Aparece en tus alertas para que no se te pase.' })}
     ${field({ name: 'tasaTexto', label: 'Tasa / CAT (informativo)', type: 'text', value: x.tasaTexto })}
     ${field({ name: 'notas', label: 'Notas', type: 'textarea', value: x.notas, rows: 2 })}
@@ -179,13 +196,18 @@ function dlgDeuda(x = {}) {
       notas: (fd.get('notas') || '').toString().slice(0, 500),
     };
     if (obj.calendario === 'tabla') {
-      const filas = [];
-      (fd.get('tabla') || '').toString().split('\n').map((l) => l.trim()).filter(Boolean).forEach((l, i) => {
-        const [f, m] = l.split(/[,;\t]/).map((s) => s.trim());
+      const fechas = fd.getAll('tabla_f').map(String);
+      const montos = fd.getAll('tabla_m').map(String);
+      const vistos = new Map();
+      fechas.forEach((f, i) => {
+        const m = (montos[i] || '').trim();
+        if (!f && !m) return; // fila vacía: se ignora
         const c = E.toCents(m);
-        if (!E.isValidISO(f) || c === null || c <= 0) errs.tabla = `Línea ${i + 1} inválida. Usa: AAAA-MM-DD, monto`;
-        else filas.push({ fecha: f, monto: c });
+        if (!E.isValidISO(f)) errs.tabla = `Al pago ${i + 1} le falta la fecha.`;
+        else if (c === null || c <= 0) errs.tabla = `Al pago ${i + 1} le falta el monto.`;
+        else vistos.set(f, (vistos.get(f) || 0) + c); // misma fecha dos veces: se suman
       });
+      const filas = [...vistos].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([fecha, monto]) => ({ fecha, monto }));
       if (!filas.length && !errs.tabla) errs.tabla = 'Agrega al menos un pago.';
       Object.assign(obj, { tabla: filas, cuota: null, rec: null });
     } else {
@@ -215,6 +237,34 @@ function dlgDeuda(x = {}) {
         syncRec(form, { revolvente: cal.value === 'revolvente' });
       };
       cal.addEventListener('change', sync); sync();
+      // Filas de la tabla de pagos: agregar, quitar y ver el total.
+      const lista = form.querySelector('.tabla-lista');
+      const total = () => {
+        const filas = [...lista.querySelectorAll('.fecha-row')];
+        const suma = filas.reduce((a, r) => a + (E.toCents(r.querySelector('[name=tabla_m]').value) || 0), 0);
+        const n = filas.filter((r) => r.querySelector('[name=tabla_f]').value).length;
+        form.querySelector('.tabla-total').innerHTML = n ? `<strong>${n} ${n === 1 ? 'pago' : 'pagos'} · total ${money(suma)}</strong>` : '';
+      };
+      form.addEventListener('click', (e) => {
+        if (e.target.closest('[data-tabla-add]')) {
+          const filas = lista.querySelectorAll('.fecha-row');
+          if (filas.length >= 120) return;
+          const ult = filas[filas.length - 1];
+          const m = ult ? E.toCents(ult.querySelector('[name=tabla_m]').value) : null;
+          lista.insertAdjacentHTML('beforeend', filaTabla({ fecha: '', monto: m }, filas.length));
+          const nueva = lista.lastElementChild.querySelector('input[type=date]');
+          nueva.focus();
+          try { nueva.showPicker?.(); } catch { /* algunos navegadores no lo permiten */ }
+          total();
+        }
+        const del = e.target.closest('[data-tabla-del]');
+        if (del) {
+          if (lista.querySelectorAll('.fecha-row').length > 1) del.closest('.fecha-row').remove();
+          else del.closest('.fecha-row').querySelectorAll('input').forEach((i) => { i.value = ''; });
+          total();
+        }
+      });
+      lista.addEventListener('input', total); lista.addEventListener('change', total); total();
     },
   });
 }

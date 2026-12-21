@@ -182,3 +182,5 @@ body { font-size: 15.5px; }
 .pm-chips, .res-chips { flex-wrap: wrap; overflow: visible; }
 .desborda { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
 .desborda.al-final { -webkit-mask-image: none; mask-image: none; }
+.tabla-lista { display: grid; gap: .45rem; margin: .4rem 0 .6rem; }
+.tabla-total { margin-top: .4rem; }
