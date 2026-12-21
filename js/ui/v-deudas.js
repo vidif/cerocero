@@ -5,7 +5,7 @@ import {
   E, S, state, views, actions, esc, money, signed, fdate, icon, stat, pill, pageHead, tabs, table, empty,
   barRows, periodSeg, balanceStrip, totals, field, recFields, rMoney, rText, rDate, rNum, rRec, upsert,
   openDialog, openSheet, closeDialog, ask, commit, nowISO, freqCorta, keepScroll, info, listaPorMes, tabsDe,
-  syncRec,
+  syncRec, ui, recompute,
   cabeceraLista,
 } from './core.js';
 
@@ -54,7 +54,7 @@ function filaDeuda(x) {
   const pend = E.debtPendingTotal(x, state.data.perfil.fechaInicial && state.data.perfil.fechaInicial < state.hoy ? state.data.perfil.fechaInicial : state.hoy, E.paidKeys(state.data), E.abonosCuotas(state.data));
   const prox = E.debtInstallments(x, state.hoy, fin || E.addDays(state.hoy, 400))[0];
   const pago = x.calendario === 'tabla' ? 'Tabla' : `${money(x.cuota)} <small>${esc(freqCorta(x.rec)).toLowerCase()}</small>`;
-  const estado = !fin ? pill(x.calendario === 'revolvente' ? 'no baja' : 'sin fin', 'alerta') : pill(`termina ${fdate(fin)}`, 'ok');
+  const estado = E.enPausa(x) ? pill('⏸️ en pausa', 'alerta') : !fin ? pill(x.calendario === 'revolvente' ? 'no baja' : 'sin fin', 'alerta') : pill(`termina ${fdate(fin)}`, 'ok');
   return {
     id: x.id, aria: x.alias, buscar: [x.alias, x.acreedor, tipoTxt(x), x.notas, freqCorta(x.rec)].join(' '),
     cells: [`<strong>${esc(x.alias)}</strong><small>${esc(tipoTxt(x))}${x.acreedor ? ' · ' + esc(x.acreedor) : ''}</small>`, pago, prox ? fdate(prox.fecha) : '—', estado, pend === null ? '—' : money(pend)],
@@ -138,6 +138,7 @@ function detalleDeuda(x) {
       ${listaPorMes(filas, filaPago, { abiertos: 6 })}` : ''}
     ${pagos.length ? `<p class="eyebrow">Pagos registrados</p><ul class="pay-list">${pagos.map((t) => `<li><div><strong>${fdate(t.fecha)}</strong><small>cuota del ${fdate(t.fechaProgramada)}${Number.isInteger(t.recargo) && t.recargo > 0 ? ` · incluye ${money(t.recargo)} de recargo` : ''}</small></div><span class="amount">${money(t.monto)}</span><button class="link danger-t" data-act="deshacer-pago" data-id="${esc(t.id)}">Deshacer</button></li>`).join('')}</ul>` : ''}
     ${x.notas ? `<p class="small muted">${esc(x.notas)}</p>` : ''}
+    ${cajaPausa(x)}
     <div class="sheet-actions">
       <button class="btn primary" data-act="editar-deuda" data-id="${esc(x.id)}">Editar</button>
       <button class="btn" data-act="archivar" data-col="deudas" data-id="${esc(x.id)}">Archivar</button>
@@ -151,6 +152,77 @@ actions['ver-deuda'] = (b) => {
   const x = findDebt(id);
   if (x) openSheet(x.alias, detalleDeuda(x), { eyebrow: 'Deuda' });
 };
+
+/* ------------------------- Pausa (simulación) ------------------------- */
+
+const PAUSAS = [['30m', '30 minutos', 30 * 60e3], ['1h', '1 hora', 60 * 60e3], ['1d', '1 día', 24 * 3600e3], ['7d', '1 semana', 7 * 24 * 3600e3], ['sin', 'Hasta que yo la reactive', null]];
+
+/** Cuánto falta para que una pausa termine, en palabras. */
+function faltaPausa(d) {
+  if (!d.pausa?.hasta) return 'hasta que la reactives';
+  const ms = new Date(d.pausa.hasta).getTime() - Date.now();
+  const min = Math.max(1, Math.round(ms / 60e3));
+  if (min < 60) return `vuelve en ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `vuelve en ${h} ${h === 1 ? 'hora' : 'horas'}`;
+  const dd = Math.round(h / 24);
+  return `vuelve en ${dd} ${dd === 1 ? 'día' : 'días'}`;
+}
+
+function cajaPausa(x) {
+  if (x.archivado || x.simulado) return '';
+  if (E.enPausa(x)) {
+    return `<div class="callout pausa-caja"><p><strong>⏸️ En pausa (simulación)</strong> · ${esc(faltaPausa(x))}</p>
+      <p class="small">CERO hace las cuentas como si ya la hubieras pagado: no cuenta en tu fecha de libertad, el mes a mes ni el calendario. Sus recordatorios de pago siguen, porque en la vida real todavía la debes.</p>
+      <button class="btn primary sm" data-act="reactivar-deuda" data-id="${esc(x.id)}">▶️ Reactivar ahora</button></div>`;
+  }
+  return `<div class="pausa-caja-off"><button class="btn sm" data-act="pausar-deuda" data-id="${esc(x.id)}">⏸️ Pausar (simular que ya la pagué)</button></div>`;
+}
+
+/** Aviso arriba de todas las pantallas mientras haya deudas en pausa. */
+export function bandaPausa() {
+  if (!state.data) return '';
+  const ps = E.deudasEnPausa(state.data);
+  if (!ps.length) return '';
+  const nombres = ps.map((d) => `<strong>${esc(d.alias)}</strong> (${esc(faltaPausa(d))})`).join(', ');
+  return `<div class="banda-pausa" role="status"><span>⏸️ Simulación: ${nombres} ${ps.length === 1 ? 'está en pausa' : 'están en pausa'}. Tus fechas se calculan sin ${ps.length === 1 ? 'ella' : 'ellas'}.</span>
+    <button class="btn sm" data-act="reactivar-deuda" data-id="${ps.length === 1 ? esc(ps[0].id) : '*'}">Reactivar</button></div>`;
+}
+
+actions['pausar-deuda'] = (b) => {
+  const x = findDebt(b.dataset.id);
+  if (!x) return;
+  openDialog(`Pausar «${x.alias}»`, `
+    <p>Es una <strong>simulación</strong>: CERO hará tus cuentas como si ya hubieras pagado esta deuda, para que veas cuándo quedas libre de las demás.</p>
+    <p class="small">No borra nada. Sus recordatorios de pago siguen llegando, porque en la vida real todavía la debes.</p>
+    <fieldset class="field" data-field="duracion"><legend>¿Por cuánto tiempo?</legend>
+      ${PAUSAS.map(([k, l], i) => `<label class="check"><input type="radio" name="duracion" value="${k}" ${i === 2 ? 'checked' : ''}> ${l}</label>`).join('')}
+      <p class="small muted">Al terminar el tiempo, la deuda vuelve sola a como está programada.</p>
+    </fieldset>
+  `, (fd) => {
+    const op = PAUSAS.find(([k]) => k === fd.get('duracion')) || PAUSAS[2];
+    const pausa = { desde: new Date().toISOString(), hasta: op[2] === null ? null : new Date(Date.now() + op[2]).toISOString() };
+    commit('pausa_deuda', { id: x.id, aplicar: () => { x.pausa = pausa; }, mensaje: `«${x.alias}» en pausa (${op[1].toLowerCase()}). Mira tu nueva fecha de libertad en Inicio` });
+    programarFinPausa();
+  }, { submitLabel: 'Pausar' });
+};
+
+actions['reactivar-deuda'] = (b) => {
+  const ids = b.dataset.id === '*' ? E.deudasEnPausa(state.data).map((d) => d.id) : [b.dataset.id];
+  if (document.getElementById('dlg')?.open) closeDialog();
+  commit('reactivar_deuda', { aplicar: () => ids.forEach((id) => { const d = findDebt(id); if (d) delete d.pausa; }), mensaje: ids.length === 1 ? 'Deuda reactivada: vuelve a contar en tus fechas' : 'Deudas reactivadas: vuelven a contar en tus fechas' });
+};
+
+/** Cuando termina una pausa, la pantalla se vuelve a calcular sola. */
+let relojFin = null;
+export function programarFinPausa() {
+  clearTimeout(relojFin);
+  if (!state.data) return;
+  const prox = E.deudasEnPausa(state.data).map((d) => d.pausa.hasta).filter(Boolean).sort()[0];
+  if (!prox) return;
+  const ms = Math.min(Math.max(1000, new Date(prox).getTime() - Date.now() + 500), 2 ** 31 - 1);
+  relojFin = setTimeout(() => { recompute(); ui.render(); programarFinPausa(); }, ms);
+}
 
 /* ------------------------------ Formulario ------------------------------ */
 

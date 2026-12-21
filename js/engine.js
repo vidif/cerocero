@@ -309,6 +309,22 @@ export const CERTEZAS_POR_ESCENARIO = {
 
 const activo = (x) => !x.archivado;
 
+/* ---------------- Pausa de deudas (simulación) ----------------
+ * Pausar una deuda = «¿y si ya la hubiera pagado?». Mientras está en pausa no cuenta en la
+ * proyección, la fecha de libertad, el mes a mes ni el calendario. Sus recordatorios de pago
+ * SÍ siguen (la deuda real no se ha pagado). La pausa termina sola en pausa.hasta, o nunca si es null.
+ */
+let relojPausa = () => new Date().toISOString();
+/** Para pruebas: fija la hora con que se revisan las pausas. */
+export function setRelojPausa(fn) { relojPausa = fn || (() => new Date().toISOString()); }
+export function enPausa(d) {
+  if (!d || !d.pausa) return false;
+  return !d.pausa.hasta || d.pausa.hasta > relojPausa();
+}
+/** Deudas en pausa ahora mismo. */
+export function deudasEnPausa(data) { return (data.deudas || []).filter((d) => !d.archivado && enPausa(d)); }
+const vigente = (x) => activo(x) && !enPausa(x);
+
 /** ¿Una transacción real se aplica a la proyección vigente? */
 export function transactionApplies(t, perfil) {
   if (!isValidISO(t.fecha)) return false;
@@ -699,7 +715,7 @@ export function buildEvents(data, desde, hasta, escenario) {
 
   const pagadas = paidKeys(data);
   const abonos = abonosCuotas(data);
-  for (const d of (data.deudas || []).filter(activo)) {
+  for (const d of (data.deudas || []).filter(vigente)) {
     for (const c of debtInstallments(d, desde, hasta)) {
       const k = `${d.id}|${c.fecha}`;
       if (pagadas.has(k)) continue; // ya registrado como pago real
@@ -773,7 +789,7 @@ export function project(data, { escenario = 'conservador', hoy, extender = false
   const saldoInicial = Number.isInteger(perfil.saldoInicial) ? perfil.saldoInicial : 0;
   if (!Number.isInteger(perfil.saldoInicial)) advertencias.push('No registraste tu saldo disponible: se usó $0.');
 
-  const deudas = (data.deudas || []).filter(activo);
+  const deudas = (data.deudas || []).filter(vigente);
   const horizonteMeses = Math.min(Math.max(perfil.horizonteMeses || 60, 1), 120);
   const limiteHorizonte = addMonthsClamped(inicio, horizonteMeses);
 
@@ -1038,7 +1054,7 @@ export const PERIODOS = {
 export function periodRange(data, hoy, periodo) {
   if (periodo === '30d') return { desde: hoy, hasta: addDays(hoy, 29), divisor: 1, etiqueta: PERIODOS['30d'] };
   if (periodo === 'todo') {
-    const fines = (data.deudas || []).filter(activo).map(debtEndDate);
+    const fines = (data.deudas || []).filter(vigente).map(debtEndDate);
     const conFin = fines.filter(Boolean).sort();
     const hasta = conFin.length ? conFin[conFin.length - 1] : null;
     if (hasta && hasta >= hoy && !fines.includes(null)) {
@@ -1063,7 +1079,7 @@ export function sectionTotals(data, hoy, periodo = '30d') {
   const certezasBase = CERTEZAS_POR_ESCENARIO[escenario] || CERTEZAS_POR_ESCENARIO.conservador;
 
   // Deudas
-  const deudas = (data.deudas || []).filter(activo);
+  const deudas = (data.deudas || []).filter(vigente);
   const dItems = deudas.map((d) => {
     const raw = debtInstallments(d, r.desde, r.hasta).reduce((a, c) => a + c.monto, 0);
     return { id: d.id, etiqueta: d.alias, tipo: d.tipo, monto: div(raw, r.divisor), raw, pendiente: debtPendingTotal(d, hoy, paidKeys(data), abonosCuotas(data)), fin: debtEndDate(d), capital: Number.isInteger(d.saldoCapital) ? d.saldoCapital : null };
@@ -1277,7 +1293,7 @@ export function milestones(data, proj) {
   const dias = proj.dias.filter((d) => d.fecha >= proj.hoy);
   if (!dias.length) return null;
   const at = (f) => dias.find((d) => d.fecha === f) || null;
-  const finDeudas = (data.deudas || []).filter((x) => !x.archivado)
+  const finDeudas = (data.deudas || []).filter(vigente)
     .map((x) => ({ id: x.id, alias: x.alias, fin: debtEndDate(x), simulado: !!x.simulado, ultimaCuota: x.cuota || null }))
     .sort((a, b) => ((a.fin || '9') < (b.fin || '9') ? -1 : 1));
   const ultima = finDeudas.filter((x) => x.fin).map((x) => x.fin).sort().pop() || null;
@@ -1720,7 +1736,7 @@ export function estadoMesDeudas(data, hoy, mes) {
   const ini = data.perfil?.fechaInicial;
   const cuotas = [], extras = [], deudas = [];
   const tot = { programado: 0, pagado: 0, vencido: 0, pendiente: 0, extra: 0, quedaFinal: 0, quedaInicio: 0 };
-  for (const d of (data.deudas || []).filter((x) => !x.archivado && !x.simulado)) {
+  for (const d of (data.deudas || []).filter((x) => vigente(x) && !x.simulado)) {
     const fin = debtEndDate(d);
     const mesC = debtInstallments(d, desde, hasta);
     const fila = { debtId: d.id, alias: d.alias, cuotas: 0, programado: 0, pagado: 0, vencido: 0, pendiente: 0, quedaFinal: 0, quedaInicio: 0, termina: !!(fin && fin >= desde && fin <= hasta), fin };
@@ -1813,7 +1829,7 @@ export function monthCalendar(data, proj, mes, hoy) {
   const porDia = new Map();
   const add = (f, k, v) => { if (!porDia.has(f)) porDia.set(f, { pagos: [], ingresos: [] }); porDia.get(f)[k].push(v); };
 
-  for (const d of (data.deudas || []).filter((x) => !x.archivado && !x.simulado)) {
+  for (const d of (data.deudas || []).filter((x) => vigente(x) && !x.simulado)) {
     for (const c of debtInstallments(d, primero, ultimo)) {
       const tx = pagadas.get(`${d.id}|${c.fecha}`);
       let estado;

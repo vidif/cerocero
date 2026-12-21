@@ -184,3 +184,7 @@ body { font-size: 15.5px; }
 .desborda.al-final { -webkit-mask-image: none; mask-image: none; }
 .tabla-lista { display: grid; gap: .45rem; margin: .4rem 0 .6rem; }
 .tabla-total { margin-top: .4rem; }
+.banda-pausa { display: flex; gap: .6rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff7e6; border: 1px solid #f3c77a; color: #6b4300; border-radius: 14px; padding: .6rem .8rem; margin: 0 0 .8rem; font-size: .92rem; }
+.pausa-caja { border-left: 4px solid #e0a030; margin: .8rem 0; }
+.pausa-caja p { margin: .2rem 0 .5rem; }
+.pausa-caja-off { margin: .8rem 0 .2rem; }

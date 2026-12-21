@@ -11,7 +11,7 @@ Object.assign(forms, formsCuenta);
 import { buildDemo, DEMO_VERSION } from './demo.js';
 import './ui/v-inicio.js';
 import './ui/v-dinero.js';
-import './ui/v-deudas.js';
+import { programarFinPausa } from './ui/v-deudas.js';
 import './ui/v-plan.js';
 import './ui/v-calendario.js';
 import './ui/v-diario.js';
@@ -43,6 +43,8 @@ ui.render = () => {
   nube.pintarEstado();
   if (r !== ultimaRuta) { window.scrollTo(0, 0); ultimaRuta = r; }
   pestanas();
+  programarFinPausa();
+  state.firmaPausa = state.data ? E.deudasEnPausa(state.data).map((d) => d.id).join() : '';
   if (tourPendiente() && !document.getElementById('dlg').open) setTimeout(() => tourPendiente() && !state.onboarding && !document.getElementById('dlg').open && tour(0), 400);
 };
 
@@ -111,7 +113,13 @@ function init() {
     if (h !== state.hoy) { state.hoy = h; recompute(); ui.render(); }
     revisarAvisos();
   };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarHoy(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    revisarHoy();
+    // Si una pausa terminó mientras la app estaba en segundo plano, se recalcula todo.
+    const firma = state.data ? E.deudasEnPausa(state.data).map((d) => d.id).join() : '';
+    if (firma !== (state.firmaPausa ?? firma) && !document.getElementById('dlg').open) { recompute(); ui.render(); }
+  });
   setInterval(revisarHoy, 60000);
   revisarAvisos();
 

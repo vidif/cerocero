@@ -122,6 +122,8 @@ function resumen() {
 /** Guarda, recalcula y explica qué cambió. */
 export function commit(accion, detalle = {}) {
   const antes = resumen();
+  // Cambios que deben aplicarse después de medir «antes» (p. ej. pausar una deuda).
+  if (typeof detalle.aplicar === 'function') { const f = detalle.aplicar; delete detalle.aplicar; f(); }
   store.audit(state.data, accion, detalle);
   store.save(state.modo, state.data);
   recompute();
