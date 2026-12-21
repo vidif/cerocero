@@ -230,7 +230,10 @@ function cambiarClave(p) {
   if (String(p.nueva || '').length < 8) falla('La nueva contraseña debe tener al menos 8 caracteres.');
   const sal = Utilities.getUuid();
   actualizarCampo('Usuarios', 'usuario', u.usuario, { sal, huella: huella(sal, String(p.nueva)) });
-  bitacora(u.usuario, 'cambio_clave', '');
+  // Al cambiar la contraseña se cierran todas las demás sesiones (otros teléfonos o computadoras). Esta sigue abierta.
+  const mia = huellaToken(p.token);
+  borrarFilas('Sesiones', (s) => s.usuario === u.usuario && s.huellaToken !== mia);
+  bitacora(u.usuario, 'cambio_clave', 'otras sesiones cerradas');
   return { ok: true };
 }
 

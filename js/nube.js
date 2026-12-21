@@ -9,6 +9,12 @@ import { API_URL } from './config.js';
 const KS = 'cero.sesion.v1';
 const kBase = (u) => `cero.nube.base.${u}`;
 const kPend = (u) => `cero.nube.pendiente.${u}`;
+const kEnviado = (u) => `cero.nube.enviado.${u}`; // huellas de lo último que este teléfono intentó subir
+const enviados = (u) => { try { return JSON.parse(get(kEnviado(u)) || '[]'); } catch { return []; } };
+const anotarEnvio = (u, h) => set(kEnviado(u), JSON.stringify([h, ...enviados(u).filter((x) => x !== h)].slice(0, 8)));
+
+/** Huella corta de un texto (para saber si la copia de la nube es la que subió este mismo teléfono). */
+function huella(txt) { let h = 5381; for (let i = 0; i < txt.length; i++) h = ((h << 5) + h + txt.charCodeAt(i)) | 0; return String(h >>> 0) + ':' + txt.length; }
 
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
@@ -91,7 +97,19 @@ export async function guardarAhora({ forzar = false } = {}) {
   if (enCurso) { await enCurso; }
   const trabajo = (async () => {
     cambiarEstado('guardando');
-    const j = await api('guardar', { datos: ganchos.datos(), resumen: ganchos.resumen?.() || {}, base: base(), forzar });
+    const datos = ganchos.datos();
+    const u = sesion().usuario;
+    anotarEnvio(u, huella(JSON.stringify(datos))); // se anota antes de enviar: si se pierde la respuesta, igual lo reconocemos
+    let j = await api('guardar', { datos, resumen: ganchos.resumen?.() || {}, base: base(), forzar });
+    if (j.conflicto && !forzar) {
+      // Falsa alarma frecuente en el celular: la app se cerró justo mientras guardaba y no recibió la confirmación.
+      // Si lo que hay en la nube es exactamente lo último que subió ESTE teléfono, no es otro dispositivo: se sigue solo.
+      const c = await api('cargar');
+      if (c.ok && c.datos && enviados(u).includes(huella(JSON.stringify(c.datos)))) {
+        setBase(c.actualizado);
+        j = await api('guardar', { datos, resumen: ganchos.resumen?.() || {}, base: c.actualizado });
+      }
+    }
     if (j.ok) { setBase(j.actualizado); setPendiente(false); cambiarEstado('ok'); }
     else if (j.conflicto) { cambiarEstado('conflicto'); ganchos.conflicto?.(); }
     else if (j.red) cambiarEstado('pendiente');

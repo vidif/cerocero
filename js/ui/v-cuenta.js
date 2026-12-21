@@ -110,8 +110,8 @@ export async function bajarDeNube(forzar = false) {
       }
     } else {
       // Hay cambios sin subir en este teléfono y también en la nube.
-      if (nube.base() !== j.actualizado) nube.ganchos.conflicto?.();
-      else nube.guardarAhora();
+      // guardarAhora reconoce si la copia de la nube la subió este mismo teléfono; solo pregunta si de verdad es de otro.
+      nube.guardarAhora();
     }
   } else {
     // Cuenta nueva: datos de este teléfono (de la cuenta) o, si hay, los que tenía sin cuenta.
